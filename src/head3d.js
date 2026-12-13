@@ -119,14 +119,17 @@ function studio() {
   return { env, dispose: () => parts.forEach(x => x.dispose()) };
 }
 
+/* why the 3D view is off, shown in settings to help with support */
+function fail(why) { window.Head3D.error = String(why).slice(0, 160); console.warn('3D headstock off:', why); }
+
 function create(svg, type, onLost) {
   const geom = window.Headstock && window.Headstock.geom;
-  if (!geom) return null;
+  if (!geom) { fail('headstock.js missing'); return null; }
   let renderer;
   try {
     renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-  } catch { return null; }
-  if (!renderer.getContext()) return null;
+  } catch (e) { fail(e && e.message || 'WebGL unavailable'); return null; }
+  if (!renderer.getContext()) { fail('no WebGL context'); return null; }
 
   const L = geom.LAYOUTS[type] || geom.LAYOUTS.six;
   const vb = L.viewBox.split(' ').map(Number);
@@ -479,4 +482,4 @@ function create(svg, type, onLost) {
   return { type, bind, frame, dispose };
 }
 
-window.Head3D = { create };
+window.Head3D = { create, error: '' };

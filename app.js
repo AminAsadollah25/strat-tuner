@@ -12,6 +12,7 @@ const TUNINGS = [
   { id: 'openg', name: 'Open G', notes: [38, 43, 50, 55, 59, 62] },
   { id: 'dadgad', name: 'DADGAD', notes: [38, 45, 50, 55, 57, 62] },
 ];
+const APP_VERSION = 7;  /* keep in step with VERSION in sw.js */
 const IN_TUNE = 3;      // cents: one threshold everywhere
 const NEAR = 15;        // cents: amber beyond IN_TUNE, red beyond this
 const HOLD = 400;       // ms without readings before the display dims
@@ -286,7 +287,9 @@ function buildHeadstock() {
   /* the 3D model when WebGL works, the flat drawing otherwise */
   if (h3d && h3d.type !== state.head) { h3d.dispose(); h3d = null; }
   if (!h3d && window.Head3D && !no3d) {
-    try { h3d = Head3D.create(svg, state.head, () => { no3d = true; h3d = null; buildHeadstock(); cache.clear(); }); } catch (e) { h3d = null; no3d = true; }
+    try {
+      h3d = Head3D.create(svg, state.head, () => { Head3D.error = 'WebGL context lost'; no3d = true; h3d = null; buildHeadstock(); cache.clear(); });
+    } catch (e) { Head3D.error = String(e && e.message || e).slice(0, 160); console.warn('3D headstock off:', e); h3d = null; no3d = true; }
   }
   const r = Headstock.build(svg, state.tuning.notes, NAMES, fa, state.head, { chipsOnly: !!h3d });
   if (h3d) h3d.bind(r.keys, r.strings);
@@ -524,6 +527,9 @@ function buildSheet() {
   $('#a4').textContent = state.a4;
   $('#tick').checked = state.tick;
   $('#headType').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.type === state.head)));
+  /* which build and which headstock view is running: helps when an update seems missing */
+  const why = window.Head3D ? Head3D.error : 'head3d.js not loaded';
+  $('#about').textContent = `نسخه‌ی ${fa(APP_VERSION)} · ${h3d ? 'نمای سه‌بعدی' : 'نمای ساده'}` + (h3d ? '' : ` (${why || 'WebGL'})`);
 }
 function setA4(v) {
   state.a4 = clamp(Math.round(v), 415, 466);

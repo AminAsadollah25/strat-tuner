@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION on every release so phones pick up the update. */
-const VERSION = 'tuner-v6';
+const VERSION = 'tuner-v7';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'bg.js', 'headstock.js', 'head3d.js', 'dsp.js', 'worker.js', 'capture-worklet.js',
   'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
