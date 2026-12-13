@@ -282,7 +282,14 @@ function nextUndone(from) {
 
 /* ---------- headstock ---------- */
 function buildHeadstock() {
-  const r = Headstock.build($('#headstock'), state.tuning.notes, NAMES, fa, state.head);
+  const svg = $('#headstock');
+  /* the 3D model when WebGL works, the flat drawing otherwise */
+  if (h3d && h3d.type !== state.head) { h3d.dispose(); h3d = null; }
+  if (!h3d && window.Head3D && !no3d) {
+    try { h3d = Head3D.create(svg, state.head, () => { no3d = true; h3d = null; buildHeadstock(); cache.clear(); }); } catch (e) { h3d = null; no3d = true; }
+  }
+  const r = Headstock.build(svg, state.tuning.notes, NAMES, fa, state.head, { chipsOnly: !!h3d });
+  if (h3d) h3d.bind(r.keys, r.strings);
   document.documentElement.dataset.head = state.head;
   keyEls = r.keys;
   stringEls = r.strings;
@@ -296,6 +303,7 @@ function buildHeadstock() {
     k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
   });
 }
+let h3d = null, no3d = false;
 let keyEls = [], stringEls = [];
 
 function resetTuning() {
@@ -471,6 +479,11 @@ function frame(now) {
     put('v' + i, k.querySelector('.key-val'), text, r ? (r.approx ? '≈' : '') + fmtCents(r.c) : '');
     put('s' + i, stringEls[i], attr('class'), 'hs-string' + (sel ? ' sel' : '') + (r && a <= IN_TUNE ? ' good' : ''));
   });
+  if (h3d) h3d.frame({
+    string: mode === 'pitch' && live ? view.string : null,
+    turn: mode === 'pitch' && live && tune !== 'ok' ? (tune === 'flat' ? 1 : -1) : 0,
+    far, level: lvl, ringing: state.on && live, strum: mode === 'strum',
+  }, now);
 }
 
 function syncMic() {

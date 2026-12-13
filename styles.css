@@ -172,6 +172,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; touch-action:
 /* three a side is nearly square: size it by height so the dial keeps its room */
 #headstock[data-type="twin"] { width: auto; max-width: 100%; aspect-ratio: 1; height: clamp(190px, 34svh, 400px); }
 @media (max-height: 700px) { #headstock[data-type="twin"] { height: clamp(190px, 30svh, 400px); } }
+/* 3D model under the labels; it fades into the screen edge on the neck side */
+.head.has3d { position: relative; }
+.head.has3d #headstock { position: relative; z-index: 1; }
+.head3d { position: absolute; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%); mask-image: linear-gradient(90deg, transparent 0, #000 12%); }
 .key { cursor: pointer; outline: none; }
 .key-hit { fill: transparent; }
 .key-halo { fill: var(--amber); opacity: 0; transition: opacity .3s, fill .3s; }

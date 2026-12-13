@@ -56,15 +56,19 @@ window.Headstock = (function () {
     gl.addColorStop(1, 'rgba(0,0,0,.32)');
     g.fillStyle = gl;
     g.fillRect(0, 0, w, h);
-    return c.toDataURL('image/jpeg', 0.86);
+    return c;
   }
 
-  let textures = null;
-  function getTextures() {
-    if (!textures) textures = {
+  let canvases = null, textures = null;
+  function woodCanvases() {
+    if (!canvases) canvases = {
       maple: wood(1200, 330, { seed: 7, base: ['#e6ad5e', '#cf9143', '#b26f2c'], figure: 0.045, lines: 240, grain: '92,48,14', grainAlpha: 0.14, pores: 900 }),
       rose: wood(260, 200, { seed: 19, base: ['#4a2c1b', '#3a2215', '#2a170e'], figure: 0.02, lines: 120, grain: '15,7,3', grainAlpha: 0.35, pores: 500 }),
     };
+    return canvases;
+  }
+  function getTextures() {
+    if (!textures) { const c = woodCanvases(); textures = { maple: c.maple.toDataURL('image/jpeg', 0.86), rose: c.rose.toDataURL('image/jpeg', 0.86) }; }
     return textures;
   }
 
@@ -78,6 +82,7 @@ window.Headstock = (function () {
       wood: [8, 28, 362, 96],
       post: i => ({ x: KX(i), y: POST_Y, side: -1, btn: BTN_Y, housing: 33 }),
       tree: true,
+      logo: [268, 92, 'row'],
       decal: '<g opacity=".8" transform="translate(286 92)"><path d="M0 9c-3-3-7-8-7-12 0-3.4 3-5.6 7-5.6s7 2.2 7 5.6c0 4-4 9-7 12z" fill="#d8b25a"/><text x="-12" y="4" font-size="11" font-weight="700" fill="#d8b25a" text-anchor="end" font-family="Vazirmatn, system-ui, sans-serif">تیونر</text></g>',
     },
     /* three a side, as on most set-neck electrics and acoustics: the E
@@ -91,12 +96,18 @@ window.Headstock = (function () {
         ? { x: 70 + i * 50, y: 58, side: -1, btn: 10, housing: 24 }
         : { x: 70 + (5 - i) * 50, y: 124, side: 1, btn: 172, housing: 142 },
       tree: false,
+      logo: [204, 90, 'col'],
       decal: '<g opacity=".8" transform="translate(204 91)"><path d="M0 -3c-2.4-2.4-5.6-6.4-5.6-9.6 0-2.7 2.4-4.5 5.6-4.5s5.6 1.8 5.6 4.5c0 3.2-3.2 7.2-5.6 9.6z" fill="#d8b25a"/><text x="0" y="12" font-size="10" font-weight="700" fill="#d8b25a" text-anchor="middle" font-family="Vazirmatn, system-ui, sans-serif">تیونر</text></g>',
     },
   };
 
-  function build(svg, notes, names, fa, type = 'six') {
-    const t = getTextures(), L = LAYOUTS[type] || LAYOUTS.six, P = notes.map((m, i) => L.post(i));
+  /* chipsOnly: the 3D view draws the instrument; the SVG keeps only the
+     labels and tap targets over it (and empty string groups for state) */
+  function build(svg, notes, names, fa, type = 'six', opts = {}) {
+    const L = LAYOUTS[type] || LAYOUTS.six, P = notes.map((m, i) => L.post(i));
+    if (opts.chipsOnly) return finish(svg, L, `<defs><filter id="halo" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4"/></filter></defs>`
+      + notes.map((m, i) => `<g class="hs-string" data-s="${i}"></g>`).join('') + keysSVG(L, P, notes, names, fa, false));
+    const t = getTextures();
     const [wx, wy, ww, wh] = L.wood;
     let s = `<defs>
       <linearGradient id="chrome" x1="0" x2="1"><stop offset="0" stop-color="#585858"/><stop offset=".32" stop-color="#f6f6f6"/><stop offset=".52" stop-color="#9c9c9c"/><stop offset=".74" stop-color="#e9e9e9"/><stop offset="1" stop-color="#666"/></linearGradient>
@@ -179,8 +190,13 @@ window.Headstock = (function () {
         <circle cx="${tx}" cy="${(y1 + y2) / 2}" r="2" fill="url(#washer)" stroke="rgba(0,0,0,.5)" stroke-width=".4"/>`;
     }
 
-    /* tuner buttons with labels: the tappable keys. The label sits on the
-       far side of the button, away from the headstock. */
+    return finish(svg, L, s + keysSVG(L, P, notes, names, fa, true));
+  }
+
+  /* tuner buttons with labels: the tappable keys. The label sits on the
+     far side of the button, away from the headstock. */
+  function keysSVG(L, P, notes, names, fa, drawButtons) {
+    let s = '';
     notes.forEach((m, i) => {
       const { x, y, btn, side } = P[i], name = names[m % 12], oct = Math.floor(m / 12) - 1;
       const gap = L.chip || 60, cy = side < 0 ? btn - gap : btn + gap - 36;
@@ -188,16 +204,19 @@ window.Headstock = (function () {
       s += `<g class="key" data-i="${i}" tabindex="0" role="button" aria-label="سیم ${fa(6 - i)}، ${name}">
           <rect class="key-hit" x="${x - 25}" y="${hy}" width="50" height="${hh}"/>
           <circle class="key-halo" cx="${x}" cy="${btn}" r="15" filter="url(#halo)"/>
-          <ellipse cx="${x + .8}" cy="${btn + 1.8}" rx="9.6" ry="12.4" fill="rgba(0,0,0,.45)"/>
+          ${drawButtons ? `<ellipse cx="${x + .8}" cy="${btn + 1.8}" rx="9.6" ry="12.4" fill="rgba(0,0,0,.45)"/>
           <ellipse class="key-btn" cx="${x}" cy="${btn}" rx="9.2" ry="12" fill="url(#btn)"/>
-          <ellipse cx="${x - 2.6}" cy="${btn - 4.6}" rx="2.6" ry="4" fill="rgba(255,255,255,.75)"/>
+          <ellipse cx="${x - 2.6}" cy="${btn - 4.6}" rx="2.6" ry="4" fill="rgba(255,255,255,.75)"/>` : ''}
           <rect class="key-chip" x="${x - 22}" y="${cy}" width="44" height="36" rx="10"/>
           <text class="key-note" x="${x}" y="${cy + 14}">${name}<tspan dy="4">${oct}</tspan></text>
           <text class="key-val" x="${x}" y="${cy + 28.5}"></text>
           <g class="key-check"><circle cx="${x + 19}" cy="${cy + 3}" r="7"/><path d="M${x + 15.6} ${cy + 3}l2.3 2.3 4.3-4.5"/></g>
         </g>`;
     });
+    return s;
+  }
 
+  function finish(svg, L, s) {
     svg.setAttribute('viewBox', L.viewBox);
     svg.dataset.type = L === LAYOUTS.twin ? 'twin' : 'six';
     svg.innerHTML = s;
@@ -207,5 +226,5 @@ window.Headstock = (function () {
     };
   }
 
-  return { build };
+  return { build, geom: { LAYOUTS, KX, NUT_X, nutY, GAUGE, WOUND, woodCanvases } };
 })();
