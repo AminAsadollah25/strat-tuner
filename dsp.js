@@ -1,0 +1,226 @@
+/* Tuner DSP: pitch detection (YIN), six-string strum analysis (FFT) and a
+   streaming analyser that turns raw microphone samples into events.
+   Plain script: loaded by the worker with importScripts and by Node tests. */
+(function (root) {
+  'use strict';
+
+  const FMIN = 50;          // Hz, lowest pitch searched (below Drop C)
+  const FMAX = 1100;        // Hz
+  const YIN_THRESHOLD = 0.15;
+  const AP_MAX = 0.05;      // max aperiodicity accepted as a clean single note
+  const MIN_LEVEL = 0.002;  // absolute RMS floor of the gate
+  const ATTACK = 0.15;      // s skipped after a pluck: the attack runs sharp
+  const STRUM_MIN = 0.4;    // s of signal needed after the onset to read a strum
+
+  const cents = (f, ref) => 1200 * Math.log2(f / ref);
+
+  /* YIN (de Cheveigné & Kawahara, 2002). Returns the pitch and its
+     aperiodicity (0 = perfectly periodic), or null. */
+  function yin(x, sr, fmin = FMIN, fmax = FMAX, thr = YIN_THRESHOLD) {
+    const tauMax = Math.min(Math.floor(sr / fmin) + 2, x.length >> 1);
+    const tauMin = Math.max(2, Math.floor(sr / fmax));
+    const W = Math.min(2048, x.length - tauMax);
+    const d = new Float32Array(tauMax + 1);
+    d[0] = 1;
+    let sum = 0;
+    for (let t = 1; t <= tauMax; t++) {
+      let v = 0;
+      for (let i = 0; i < W; i++) { const e = x[i] - x[i + t]; v += e * e; }
+      sum += v;
+      d[t] = sum ? v * t / sum : 1;
+    }
+    let tau = -1;
+    for (let t = tauMin; t < tauMax; t++) {
+      if (d[t] < thr) {
+        while (t + 1 < tauMax && d[t + 1] < d[t]) t++;
+        tau = t;
+        break;
+      }
+    }
+    if (tau < 1) return null;
+    const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a - 2 * b + c;
+    return { f: sr / (tau + (den ? (a - c) / (2 * den) : 0)), ap: b };
+  }
+
+  /* In-place radix-2 FFT. */
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j |= bit;
+      if (i < j) {
+        let t = re[i]; re[i] = re[j]; re[j] = t;
+        t = im[i]; im[i] = im[j]; im[j] = t;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < half; k++) {
+          const u = i + k, v = u + half;
+          const tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
+          re[v] = re[u] - tr; im[v] = im[u] - ti;
+          re[u] += tr; im[u] += ti;
+          const c = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = c;
+        }
+      }
+    }
+  }
+
+  /* One windowed spectrum, then each string is read from the partials of it
+     that no lower string shares. Strings with no free partial (B and high E
+     in standard tuning) are read next to the shared harmonic and flagged
+     approximate. */
+  function analyzeStrum(x, sr, targets) {
+    const L = x.length;
+    let N = 1;
+    while (N < L * 2.5) N <<= 1;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < L; i++) re[i] = x[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (L - 1)));
+    fft(re, im);
+    const hz = sr / N, top = Math.min(N >> 1, Math.ceil(1600 / hz));
+    const mag = new Float64Array(top + 2);
+    let max = 0;
+    for (let i = 0; i < mag.length; i++) {
+      mag[i] = Math.hypot(re[i], im[i]);
+      if (i * hz > 55 && mag[i] > max) max = mag[i];
+    }
+    if (!max) return { res: targets.map(() => null), isStrum: false };
+    const peaks = (f, width = 80) => {
+      const out = [];
+      const lo = Math.max(1, Math.floor(f * Math.pow(2, -width / 1200) / hz));
+      const hi = Math.min(mag.length - 2, Math.ceil(f * Math.pow(2, width / 1200) / hz));
+      for (let i = lo; i <= hi; i++) {
+        if (mag[i] > max * 0.05 && mag[i] > mag[i - 1] && mag[i] >= mag[i + 1]) {
+          const a = Math.log(mag[i - 1] + 1e-12), b = Math.log(mag[i]), c = Math.log(mag[i + 1] + 1e-12);
+          const den = a - 2 * b + c;
+          out.push({ f: (i + (den ? 0.5 * (a - c) / den : 0)) * hz, m: mag[i] });
+        }
+      }
+      return out.sort((p, q) => q.m - p.m);
+    };
+    const res = [];
+    let clean = 0;
+    targets.forEach((t, i) => {
+      const clash = h => targets.slice(0, i).some(u => {
+        for (let k = 1; k <= 8; k++) if (Math.abs(cents(h * t, k * u)) < 90) return true;
+        return false;
+      });
+      const free = [1, 2].filter(h => !clash(h));
+      if (free.length) {
+        let s = 0, w = 0;
+        free.forEach(h => { const p = peaks(h * t)[0]; if (p) { s += p.f / h * p.m; w += p.m; } });
+        if (w) { clean++; res[i] = { f: s / w, approx: false }; } else res[i] = null;
+      } else {
+        const others = [];
+        res.forEach(r => { if (r) for (let k = 2; k <= 8; k++) others.push(k * r.f); });
+        const ps = peaks(t), own = ps.filter(p => others.every(o => Math.abs(o - p.f) > 1.8)), p = own[0] || ps[0];
+        res[i] = p ? { f: p.f, approx: !own[0] || others.some(o => Math.abs(o - p.f) < 4) } : null;
+      }
+    });
+    return { res, isStrum: clean >= 3 };
+  }
+
+  /* Second-order low-pass (RBJ cookbook), returns a per-sample function. */
+  function lowpass(fc, sr) {
+    const w = 2 * Math.PI * fc / sr, al = Math.sin(w) / Math.SQRT2, cw = Math.cos(w), a0 = 1 + al;
+    const b0 = (1 - cw) / 2 / a0, b1 = (1 - cw) / a0, b2 = b0, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    return x => {
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      return y;
+    };
+  }
+
+  /* Streaming analyser: feed it microphone blocks, get events back.
+     level  {rms}               every hop (~43 ms)
+     pitch  {f, ap}             a clean single note
+     strum  {res:[{f,approx}]}  several strings at once */
+  class Analyser {
+    constructor(sampleRate) {
+      this.step = Math.max(1, Math.round(sampleRate / 48000));
+      this.sr = sampleRate / this.step;
+      this.mid = new Float32Array(8192);
+      this.midPos = 0;
+      this.acc = 0; this.accN = 0;
+      this.dec = Math.max(1, Math.round(this.sr / 12000));
+      this.loSr = this.sr / this.dec;
+      this.lo = new Float32Array(Math.round(this.loSr));
+      this.loPos = 0; this.decN = 0;
+      const a = lowpass(2000, this.sr), b = lowpass(2000, this.sr);
+      this.lp = v => b(a(v));
+      this.n = 0;
+      this.hop = 2048; this.sinceHop = 0; this.hops = 0;
+      this.noise = 0.001; this.env = 0; this.onset = -1e9;
+      this.targets = [];
+    }
+
+    setTargets(freqs) { this.targets = freqs.slice(); }
+
+    push(data) {
+      const out = [];
+      for (let i = 0; i < data.length; i++) {
+        this.acc += data[i];
+        if (++this.accN < this.step) continue;
+        const v = this.acc / this.step;
+        this.acc = 0; this.accN = 0;
+        /* both paths read the low-passed signal: guitar fundamentals sit
+           below 2 kHz, most microphone and room noise does not */
+        const y = this.lp(v);
+        this.mid[this.midPos] = y;
+        this.midPos = (this.midPos + 1) & 8191;
+        if (++this.decN >= this.dec) {
+          this.decN = 0;
+          this.lo[this.loPos] = y;
+          this.loPos = (this.loPos + 1) % this.lo.length;
+        }
+        this.n++;
+        if (++this.sinceHop >= this.hop) {
+          this.sinceHop = 0;
+          for (const e of this.analyse()) out.push(e);
+        }
+      }
+      return out;
+    }
+
+    analyse() {
+      const N = 4096, x = new Float32Array(N), s0 = this.midPos - N;
+      for (let i = 0; i < N; i++) x[i] = this.mid[(s0 + i) & 8191];
+      let e = 0, es = 0;
+      for (let i = 0; i < N; i++) { e += x[i] * x[i]; if (i >= N - 1024) es += x[i] * x[i]; }
+      const rms = Math.sqrt(e / N), srms = Math.sqrt(es / 1024);
+      const t = this.n / this.sr;
+      this.hops++;
+
+      /* noise floor: falls quickly to quiet levels, creeps up slowly */
+      this.noise = rms < this.noise ? this.noise + (rms - this.noise) * 0.3 : this.noise * 1.01;
+      this.noise = Math.max(this.noise, 2e-5);
+      const gate = Math.max(MIN_LEVEL, this.noise * 6);
+      if (srms > gate && srms > this.env * 1.6) this.onset = t;
+      this.env = srms;
+
+      const events = [{ type: 'level', rms, gate }];
+      if (rms < gate || t - this.onset < ATTACK) return events;
+
+      const p = yin(x, this.sr);
+      if (p && p.ap < AP_MAX) {
+        events.push({ type: 'pitch', f: p.f, ap: p.ap, t });
+        return events;
+      }
+      if (this.hops % 3 || !this.targets.length) return events;
+      const L = this.lo.length;
+      const avail = Math.min(L, Math.floor((t - this.onset - 0.06) * this.loSr));
+      if (avail < STRUM_MIN * this.loSr) return events;
+      const seg = new Float32Array(avail), s1 = this.loPos - avail + L;
+      for (let i = 0; i < avail; i++) seg[i] = this.lo[(s1 + i) % L];
+      const r = analyzeStrum(seg, this.loSr, this.targets);
+      if (r.isStrum) events.push({ type: 'strum', res: r.res, t });
+      return events;
+    }
+  }
+
+  root.TunerDSP = { cents, yin, fft, analyzeStrum, Analyser, AP_MAX };
+})(typeof self !== 'undefined' ? self : globalThis);

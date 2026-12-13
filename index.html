@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تیونر</title>
+<meta name="description" content="تیونر گیتار با میکروفون: یه سیم یا هر شیش سیم با هم">
+<meta name="theme-color" content="#0e0b09">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="تیونر">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-tone" viewBox="0 0 24 24"><path d="M3.5 9.5h3.5l4.5-4v13l-4.5-4H3.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M18.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="15.8" cy="7" r="2.3"/><circle cx="10" cy="17" r="2.3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<div class="app" id="app" data-mode="idle">
+  <header class="top">
+    <div class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"><span>تیونر</span></div>
+    <button class="chip" id="tuningChip" aria-label="کوک و تنظیمات"><span id="tuningName">استاندارد</span><span class="chip-notes" id="tuningNotes" dir="ltr"></span></button>
+  </header>
+
+  <section class="hero" aria-live="polite">
+    <div class="gauge">
+      <svg viewBox="0 0 320 196" aria-hidden="true">
+        <defs>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+        </defs>
+        <g id="ticks"></g>
+        <path id="track" class="track"/>
+        <path id="zone" class="zone"/>
+        <path id="trail" class="trail"/>
+        <g id="bead"><circle class="bead-glow" r="13" filter="url(#glow)"/><circle class="bead" r="8.5"/></g>
+        <text class="end" x="20" y="190">♭</text><text class="end" x="300" y="190">♯</text>
+      </svg>
+      <div class="readout">
+        <div class="note" id="note"></div>
+        <div class="cents" id="cents" dir="ltr"></div>
+      </div>
+    </div>
+    <div class="hint" id="hint"><svg class="ico" id="hintIcon"><use href="#i-check"/></svg><span id="hintText">میکروفون رو روشن کن</span></div>
+  </section>
+
+  <section class="neck">
+    <div class="neck-head">
+      <button class="auto" id="auto" aria-pressed="true">خودکار</button>
+    </div>
+    <div class="strings" id="strings" dir="ltr"></div>
+  </section>
+
+  <nav class="dock">
+    <button class="round" id="settings" aria-label="تنظیمات"><svg class="ico"><use href="#i-sliders"/></svg></button>
+    <button class="mic" id="mic" aria-label="روشن کردن میکروفون" aria-pressed="false"><span class="mic-ring"></span><svg class="ico"><use href="#i-mic"/></svg></button>
+    <button class="round" id="tone" aria-label="صدای مرجع"><svg class="ico"><use href="#i-tone"/></svg></button>
+  </nav>
+</div>
+
+<dialog id="sheet" aria-label="تنظیمات">
+  <form method="dialog" class="sheet">
+    <div class="sheet-head">
+      <h2>کوک</h2>
+      <button class="round small" value="close" aria-label="بستن"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="tunings" id="tunings" role="radiogroup"></div>
+    <div class="row">
+      <span class="row-label">A4</span>
+      <div class="stepper" dir="ltr">
+        <button type="button" class="round small" id="a4down" aria-label="کمتر">−</button>
+        <output id="a4">440</output>
+        <button type="button" class="round small" id="a4up" aria-label="بیشتر">+</button>
+      </div>
+    </div>
+    <label class="row" id="deviceRow" hidden>
+      <span class="row-label">ورودی</span>
+      <select id="device"></select>
+    </label>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
