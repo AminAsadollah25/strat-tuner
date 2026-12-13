@@ -20,8 +20,17 @@ Then open http://localhost:8000.
 | --- | --- |
 | `capture-worklet.js` | Audio-thread tap: batches microphone samples. |
 | `worker.js` + `dsp.js` | Analysis off the main thread: low-pass, YIN pitch with an aperiodicity check, onset/attack handling, a noise-floor gate, and a one-spectrum analysis that reads all six strings of a strum. |
-| `app.js` | Audio graph, UI state, gauge and string lanes, settings, reference tones, wake lock and iOS audio-session handling. |
+| `app.js` | Audio graph, UI state, dial, strobe, live string, headstock, guided mode, settings, reference tones, wake lock and iOS audio-session handling. |
+| `bg.js` | Living WebGL background that follows the tuner state (CSS gradient fallback). |
 | `sw.js` | Offline cache, network-first so updates arrive. **Bump `VERSION` on every release.** |
+
+## Screen
+
+- **Dial:** note and cents; a green ring fills while the string stays in tune and closes after 0.8 s ("tuned", with a short chime).
+- **Live string:** the microphone signal drawn as a vibrating string.
+- **Strobe:** drifts right when sharp, left when flat, stands still in tune.
+- **Headstock:** six tuning keys; colour shows each string's state, a check marks tuned strings. Tap a key to lock onto that string.
+- **Guided mode:** walks from string 6 to string 1 and moves on by itself once each is tuned.
 
 Readings are "in tune" within ±3 cents everywhere. In a strum, B and high E
 share partials with the lower strings, so their readings are marked
@@ -29,7 +38,7 @@ approximate (dashed). Pluck those strings on their own for a precise reading.
 
 ## Keyboard (Mac)
 
-`Space` mic on/off · `1`–`6` lock a string (1 = high E) · `0` or `A` automatic · `T` reference tone
+`Space` mic on/off · `1`–`6` lock a string (1 = high E) · `0` or `A` automatic · `G` guided mode · `T` reference tone
 
 ## Tests
 

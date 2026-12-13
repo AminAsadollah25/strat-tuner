@@ -1,6 +1,6 @@
 /* Offline cache. Bump VERSION on every release so phones pick up the update. */
-const VERSION = 'tuner-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'dsp.js', 'worker.js', 'capture-worklet.js',
+const VERSION = 'tuner-v2';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'bg.js', 'dsp.js', 'worker.js', 'capture-worklet.js',
   'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>تیونر</title>
 <meta name="description" content="تیونر گیتار با میکروفون: یه سیم یا هر شیش سیم با هم">
-<meta name="theme-color" content="#0e0b09">
+<meta name="theme-color" content="#0b0807">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
   <symbol id="i-tone" viewBox="0 0 24 24"><path d="M3.5 9.5h3.5l4.5-4v13l-4.5-4H3.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/></symbol>
@@ -26,40 +28,36 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 19.5h5v-5h5v-5h5v-5"/></symbol>
 </svg>
 
 <div class="app" id="app" data-mode="idle">
   <header class="top">
-    <div class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"><span>تیونر</span></div>
-    <button class="chip" id="tuningChip" aria-label="کوک و تنظیمات"><span id="tuningName">استاندارد</span><span class="chip-notes" id="tuningNotes" dir="ltr"></span></button>
+    <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>تیونر</span></div>
+    <div class="top-actions">
+      <button class="chip" id="guide" aria-pressed="false"><svg class="ico"><use href="#i-guide"/></svg><span id="guideText">راهنما</span></button>
+      <button class="chip" id="tuningChip" aria-label="کوک و تنظیمات"><span id="tuningName">استاندارد</span></button>
+    </div>
   </header>
 
   <section class="hero" aria-live="polite">
-    <div class="gauge">
-      <svg viewBox="0 0 320 196" aria-hidden="true">
-        <defs>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
-        </defs>
-        <g id="ticks"></g>
-        <path id="track" class="track"/>
-        <path id="zone" class="zone"/>
-        <path id="trail" class="trail"/>
-        <g id="bead"><circle class="bead-glow" r="13" filter="url(#glow)"/><circle class="bead" r="8.5"/></g>
-        <text class="end" x="20" y="190">♭</text><text class="end" x="300" y="190">♯</text>
+    <div class="dial">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="dial-track" cx="100" cy="100" r="92"/>
+        <circle class="dial-hold" id="hold" cx="100" cy="100" r="92" pathLength="100" stroke-dasharray="0 100"/>
       </svg>
       <div class="readout">
         <div class="note" id="note"></div>
         <div class="cents" id="cents" dir="ltr"></div>
       </div>
     </div>
+    <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+    <div class="strobe" aria-hidden="true"><div class="stripes" id="stripes"></div><span class="notch"></span></div>
     <div class="hint" id="hint"><svg class="ico" id="hintIcon"><use href="#i-check"/></svg><span id="hintText">میکروفون رو روشن کن</span></div>
   </section>
 
-  <section class="neck">
-    <div class="neck-head">
-      <button class="auto" id="auto" aria-pressed="true">خودکار</button>
-    </div>
-    <div class="strings" id="strings" dir="ltr"></div>
+  <section class="head" aria-label="سیم‌ها">
+    <svg id="headstock" viewBox="0 -18 360 170" dir="ltr"></svg>
   </section>
 
   <nav class="dock">
@@ -84,6 +82,10 @@
         <button type="button" class="round small" id="a4up" aria-label="بیشتر">+</button>
       </div>
     </div>
+    <label class="row">
+      <span class="row-label">صدای تأیید</span>
+      <input type="checkbox" class="switch" id="tick" checked>
+    </label>
     <label class="row" id="deviceRow" hidden>
       <span class="row-label">ورودی</span>
       <select id="device"></select>
@@ -93,6 +95,7 @@
 
 <div class="toast" id="toast" role="alert" hidden></div>
 
+<script src="bg.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
