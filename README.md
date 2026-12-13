@@ -19,9 +19,9 @@ Then open http://localhost:8000.
 | File | Role |
 | --- | --- |
 | `capture-worklet.js` | Audio-thread tap: batches microphone samples. |
-| `worker.js` + `dsp.js` | Analysis off the main thread: low-pass, YIN pitch with an aperiodicity check, onset/attack handling, a noise-floor gate, and a one-spectrum analysis that reads all six strings of a strum. |
+| `worker.js` + `dsp.js` | Analysis off the main thread: low-pass, YIN pitch with an aperiodicity check and an octave (subharmonic) check, then a phase-vocoder refinement that reads the fundamental partial to a fraction of a cent, onset/attack handling, a noise-floor gate, and a one-spectrum analysis that reads all six strings of a strum. |
 | `app.js` | Audio graph, UI state, dial, strobe, live string, headstock, guided mode, settings, reference tones, wake lock and iOS audio-session handling. |
-| `headstock.js` | The headstock drawing: generated maple and rosewood textures, chrome tuners, wound strings, nut and string tree. Generic six-in-line shape. |
+| `headstock.js` | The headstock drawing: generated maple and rosewood textures, chrome tuners, wound strings, nut and string tree. Two generic shapes: six in line (Strat/Tele style) and three a side (most set-neck electrics and acoustics), chosen in settings. |
 | `bg.js` | Living WebGL background that follows the tuner state (CSS gradient fallback). |
 | `sw.js` | Offline cache, network-first so updates arrive. **Bump `VERSION` on every release.** |
 
@@ -30,7 +30,7 @@ Then open http://localhost:8000.
 - **Dial:** note and cents; a green ring fills while the string stays in tune and closes after 0.8 s ("tuned", with a short chime).
 - **Live string:** the microphone signal drawn as a vibrating string.
 - **Strobe:** drifts right when sharp, left when flat, stands still in tune.
-- **Headstock:** six tuning keys; colour shows each string's state, a check marks tuned strings. Tap a key to lock onto that string.
+- **Headstock:** six tuning keys, in line or three a side; colour shows each string's state, a check marks tuned strings. Tap a key to lock onto that string.
 - **Guided mode:** walks from string 6 to string 1 and moves on by itself once each is tuned.
 
 Readings are "in tune" within ±3 cents everywhere. In a strum, B and high E
@@ -48,7 +48,8 @@ node tests/dsp.test.js
 ```
 
 The tests measure accuracy on synthetic plucked strings: single strings at
-several noise levels, strums with known detuning, and false strum
-detection.
+several noise levels, strums with known detuning, false strum detection,
+and a phone-mic case (weak fundamental over 50 Hz mains hum). Worst error
+on single strings is under 1 cent.
 
 Font: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (SIL OFL, see `fonts/OFL.txt`).

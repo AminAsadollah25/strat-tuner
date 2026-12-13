@@ -64,6 +64,22 @@ for (const d of cases) {
   check(err.every(e => e < 8), 'a string off by >8 c');
 }
 
+console.log('Phone mic: weak fundamental, 50 Hz mains hum');
+{
+  let worst = 0, octave = 0;
+  for (const fund of [1, 0.15, 0.05]) for (const m of STD) {
+    reseed(m + 900);
+    const f = freq(m), y = noise(cat(silence(0.4), pluck(f, SR, 4, { B: 0.0001, fund })), 0.003);
+    for (let i = 0; i < y.length; i++) y[i] += 0.004 * Math.sin(2 * Math.PI * 50 * i / SR);
+    for (const v of displayed(run(y), f * Math.sqrt(1.0001))) {
+      if (Math.abs(v) > 600) octave++; else worst = Math.max(worst, Math.abs(v));
+    }
+  }
+  console.log(`  worst error ${worst.toFixed(1)} cents, octave errors shown ${octave}`);
+  check(worst < 3, `weak fundamental / hum: worst ${worst.toFixed(1)} c`);
+  check(octave === 0, `${octave} octave errors shown`);
+}
+
 console.log('Load: 10 s of strum through the analyser');
 {
   const s = new Float32Array(SR * 10);

@@ -30,6 +30,7 @@ const state = {
   a4: store.get('a4', 440),
   deviceId: store.get('device', null),
   tick: store.get('tick', true),
+  head: store.get('head', 'six') === 'twin' ? 'twin' : 'six',   /* headstock: six in line or three a side */
   locked: null,
   guided: false,
   on: false,
@@ -281,7 +282,8 @@ function nextUndone(from) {
 
 /* ---------- headstock ---------- */
 function buildHeadstock() {
-  const r = Headstock.build($('#headstock'), state.tuning.notes, NAMES, fa);
+  const r = Headstock.build($('#headstock'), state.tuning.notes, NAMES, fa, state.head);
+  document.documentElement.dataset.head = state.head;
   keyEls = r.keys;
   stringEls = r.strings;
   keyEls.forEach(k => {
@@ -508,6 +510,7 @@ function buildSheet() {
   });
   $('#a4').textContent = state.a4;
   $('#tick').checked = state.tick;
+  $('#headType').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.type === state.head)));
 }
 function setA4(v) {
   state.a4 = clamp(Math.round(v), 415, 466);
@@ -522,6 +525,15 @@ function openSheet() {
 }
 $('#a4down').onclick = () => setA4(state.a4 - 1);
 $('#a4up').onclick = () => setA4(state.a4 + 1);
+$('#headType').querySelectorAll('button').forEach(b => {
+  b.onclick = () => {
+    state.head = b.dataset.type;
+    store.set('head', state.head);
+    buildSheet();
+    buildHeadstock();
+    cache.clear();
+  };
+});
 $('#tick').onchange = e => { state.tick = e.target.checked; store.set('tick', state.tick); };
 $('#device').onchange = e => { state.deviceId = e.target.value; store.set('device', state.deviceId); if (state.on) startMic(); };
 $('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });

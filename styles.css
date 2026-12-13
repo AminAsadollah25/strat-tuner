@@ -169,6 +169,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; touch-action:
 /* ---------- headstock ---------- */
 .head { grid-area: head; display: flex; justify-content: center; }
 #headstock { width: min(100%, 540px); height: auto; overflow: visible; display: block; direction: ltr; }
+/* three a side is nearly square: size it by height so the dial keeps its room */
+#headstock[data-type="twin"] { width: auto; max-width: 100%; aspect-ratio: 1; height: clamp(190px, 34svh, 400px); }
+@media (max-height: 700px) { #headstock[data-type="twin"] { height: clamp(190px, 30svh, 400px); } }
 .key { cursor: pointer; outline: none; }
 .key-hit { fill: transparent; }
 .key-halo { fill: var(--amber); opacity: 0; transition: opacity .3s, fill .3s; }
@@ -272,6 +275,10 @@ dialog[open] { animation: rise .22s ease-out; }
 .tuning .notes { color: var(--dim); font-size: 13px; letter-spacing: 2px; direction: ltr; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; }
 .row-label { color: var(--dim); font-size: 14px; }
+.seg { display: flex; gap: 4px; padding: 3px; border-radius: 13px; border: 1px solid var(--line); }
+.seg button { display: flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 10px; font-size: 14px; color: var(--dim); transition: background .15s, color .15s; }
+.seg button .ico { width: 22px; height: 22px; }
+.seg button[aria-checked="true"] { background: rgba(242, 166, 59, .16); color: var(--fg); }
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper output { min-width: 3.2em; text-align: center; font-weight: 600; font-size: 17px; }
 select {
@@ -352,6 +359,7 @@ select {
   .strobe { height: 30px; }
   .hint { min-height: 30px; font-size: 15px; }
   .head { align-items: center; }
+  #headstock[data-type="twin"] { height: 60svh; }
   .dock { gap: 22px; }
   .mic { width: 58px; height: 58px; }
   .round { width: 44px; height: 44px; }
