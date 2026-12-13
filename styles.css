@@ -26,7 +26,7 @@
 html, body { height: 100%; }
 body {
   margin: 0;
-  background: radial-gradient(70% 55% at 50% 30%, #2a170b, var(--bg) 70%) fixed, var(--bg);
+  background: radial-gradient(70% 55% at 50% 30%, #24140a, var(--bg) 70%) fixed, var(--bg);
   color: var(--fg);
   font: 400 15px/1.6 Vazirmatn, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -168,33 +168,38 @@ button { cursor: pointer; border: 0; background: none; padding: 0; touch-action:
 
 /* ---------- headstock ---------- */
 .head { grid-area: head; display: flex; justify-content: center; }
-#headstock { width: min(100%, 520px); height: auto; overflow: visible; display: block; direction: ltr; }
-.hs-body { fill: url(#wood); stroke: rgba(255, 220, 180, .08); stroke-width: 1; }
-.hs-nut { fill: #e9dcc4; opacity: .85; }
-.hs-string { stroke: #b9aa98; stroke-width: 1.1; opacity: .55; transition: stroke .25s, opacity .25s, stroke-width .25s; }
-.hs-post { fill: url(#metal); stroke: rgba(0, 0, 0, .5); stroke-width: .8; }
+#headstock { width: min(100%, 540px); height: auto; overflow: visible; display: block; direction: ltr; }
 .key { cursor: pointer; outline: none; }
 .key-hit { fill: transparent; }
-.key-btn { fill: #241b15; stroke: var(--faint); stroke-width: 2; transition: stroke .25s, fill .25s; }
-.key-note { fill: var(--fg); font: 700 15px Vazirmatn, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
-.key-note tspan { fill: var(--dim); font-size: 9px; font-weight: 500; }
-.key-val { fill: var(--dim); font: 500 10.5px Vazirmatn, system-ui, sans-serif; text-anchor: middle; direction: ltr; unicode-bidi: plaintext; }
+.key-halo { fill: var(--amber); opacity: 0; transition: opacity .3s, fill .3s; }
+.key-btn { transition: filter .25s; }
+.key-chip { fill: rgba(16, 12, 10, .78); stroke: var(--line); stroke-width: 1.2; transition: stroke .25s, fill .25s; }
+.key-note { fill: var(--fg); font: 700 16px Vazirmatn, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.key-note tspan { fill: var(--dim); font-size: 9.5px; font-weight: 500; }
+.key-val { fill: var(--dim); font: 600 11px Vazirmatn, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; direction: ltr; unicode-bidi: plaintext; }
 .key-check { fill: var(--ok); opacity: 0; transition: opacity .3s; }
-.key-check path { fill: none; stroke: #0b0807; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.key.near .key-btn { stroke: var(--amber); }
-.key.far .key-btn { stroke: var(--off); }
-.key.good .key-btn { stroke: var(--ok); }
-.key.approx .key-btn { stroke-dasharray: 4 3; }
-.key.old .key-btn { stroke-opacity: .45; }
+.key-check path { fill: none; stroke: #0b0807; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.key.near .key-chip { stroke: var(--amber); }
+.key.far .key-chip { stroke: var(--off); }
+.key.good .key-chip { stroke: var(--ok); }
+.key.approx .key-chip { stroke-dasharray: 4 3; }
+.key.old .key-chip { stroke-opacity: .5; }
+.key.near .key-val { fill: var(--amber); }
+.key.far .key-val { fill: var(--off); }
 .key.good .key-val { fill: var(--ok); }
 .key.done .key-check { opacity: 1; }
-.key.sel .key-btn { fill: #3a2614; stroke-width: 3; filter: drop-shadow(0 0 7px rgba(242, 166, 59, .75)); }
-.key.sel.good .key-btn { filter: drop-shadow(0 0 7px rgba(95, 217, 159, .8)); }
-.key:focus-visible .key-btn { stroke: var(--fg); }
-.hs-string.sel { stroke: var(--amber); opacity: 1; stroke-width: 1.8; }
-.hs-string.good { stroke: var(--ok); opacity: .9; }
-.key.ping .key-btn { animation: ping .55s ease-out; }
-@keyframes ping { from { filter: drop-shadow(0 0 0 rgba(242, 166, 59, .9)); } 50% { filter: drop-shadow(0 0 12px rgba(242, 166, 59, .9)); } }
+.key.sel .key-chip { fill: rgba(242, 166, 59, .22); stroke: var(--amber); stroke-width: 1.8; }
+.key.sel .key-halo { opacity: .75; }
+.key.sel.good .key-halo, .key.done.sel .key-halo { fill: var(--ok); }
+.key.sel.good .key-chip { fill: rgba(95, 217, 159, .2); stroke: var(--ok); }
+.key:hover .key-btn { filter: brightness(1.12); }
+.key:focus-visible .key-chip { stroke: var(--fg); stroke-width: 2; }
+.key.ping .key-halo { animation: ping .6s ease-out; }
+@keyframes ping { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: 0; } }
+.hs-glow { stroke: var(--amber); opacity: 0; transition: opacity .25s, stroke .25s; filter: drop-shadow(0 0 3px var(--amber)); }
+.hs-string.sel .hs-glow { opacity: .85; }
+.hs-string.good .hs-glow { stroke: var(--ok); opacity: .7; filter: drop-shadow(0 0 3px var(--ok)); }
+.hs-string.good.sel .hs-glow { opacity: .9; }
 
 /* ---------- dock ---------- */
 .dock { grid-area: dock; display: flex; align-items: center; justify-content: center; gap: 30px; }

@@ -29,6 +29,7 @@ void main(){
   vec3 c=mix(a,b,m*m);
   float v=smoothstep(1.15,0.,length(uv*vec2(.85,1.)-vec2(0.,.3)));
   c*=v*(.7+l*.5)+.03;
+  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/160.; /* dither: no banding */
   gl_FragColor=vec4(c,1.);
 }`;
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -47,7 +48,7 @@ void main(){
   ['r', 't', 'l', 'a', 'b'].forEach(k => { uni[k] = gl.getUniformLocation(prog, k); });
 
   function size() {
-    const s = 0.28; /* draw small, let the browser blur it up */
+    const s = 0.4; /* draw small, let the browser blur it up */
     canvas.width = Math.max(64, Math.round(innerWidth * s));
     canvas.height = Math.max(64, Math.round(innerHeight * s));
     gl.viewport(0, 0, canvas.width, canvas.height);

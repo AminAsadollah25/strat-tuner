@@ -280,33 +280,11 @@ function nextUndone(from) {
 }
 
 /* ---------- headstock ---------- */
-const KX = i => 62 + i * 51;          /* key / post x */
-const POST_Y = 62, KEY_Y = 14;
 function buildHeadstock() {
-  const svg = $('#headstock'), notes = state.tuning.notes;
-  let s = `<defs>
-    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46301f"/><stop offset=".55" stop-color="#2e1f14"/><stop offset="1" stop-color="#1e140d"/></linearGradient>
-    <radialGradient id="metal" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#f3eee6"/><stop offset=".6" stop-color="#a59b90"/><stop offset="1" stop-color="#5e5650"/></radialGradient>
-  </defs>
-  <path class="hs-body" d="M8 52 Q30 47 60 46 L262 42 C300 40 338 34 350 54 C360 72 350 98 322 104 C262 116 160 120 8 118 Z"/>
-  <rect class="hs-nut" x="8" y="52" width="6" height="66" rx="1.5"/>`;
-  notes.forEach((m, i) => {
-    s += `<line class="hs-string" data-s="${i}" x1="14" y1="${64 + i * 10}" x2="${KX(i)}" y2="${POST_Y}"/>`;
-  });
-  notes.forEach((m, i) => {
-    const x = KX(i);
-    s += `<rect x="${x - 3}" y="${KEY_Y + 14}" width="6" height="${POST_Y - KEY_Y - 18}" rx="2" fill="#6e655d"/>
-    <circle class="hs-post" cx="${x}" cy="${POST_Y}" r="6"/>
-    <g class="key" data-i="${i}" tabindex="0" role="button" aria-label="سیم ${fa(6 - i)}، ${NAMES[m % 12]}">
-      <circle class="key-hit" cx="${x}" cy="${KEY_Y}" r="25"/>
-      <circle class="key-btn" cx="${x}" cy="${KEY_Y}" r="18"/>
-      <text class="key-note" x="${x}" y="${KEY_Y + 1}">${NAMES[m % 12]}<tspan dy="4">${Math.floor(m / 12) - 1}</tspan></text>
-      <text class="key-val" x="${x}" y="${KEY_Y - 24}"></text>
-      <g class="key-check"><circle cx="${x + 14}" cy="${KEY_Y - 13}" r="7"/><path d="M${x + 10.5} ${KEY_Y - 13}l2.4 2.4 4.4-4.6"/></g>
-    </g>`;
-  });
-  svg.innerHTML = s;
-  svg.querySelectorAll('.key').forEach(k => {
+  const r = Headstock.build($('#headstock'), state.tuning.notes, NAMES, fa);
+  keyEls = r.keys;
+  stringEls = r.strings;
+  keyEls.forEach(k => {
     const i = +k.dataset.i;
     const act = () => {
       if (state.guided) lock(i);
@@ -315,8 +293,6 @@ function buildHeadstock() {
     k.addEventListener('click', act);
     k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
   });
-  keyEls = [...svg.querySelectorAll('.key')];
-  stringEls = [...svg.querySelectorAll('.hs-string')];
 }
 let keyEls = [], stringEls = [];
 

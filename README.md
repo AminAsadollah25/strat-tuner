@@ -21,6 +21,7 @@ Then open http://localhost:8000.
 | `capture-worklet.js` | Audio-thread tap: batches microphone samples. |
 | `worker.js` + `dsp.js` | Analysis off the main thread: low-pass, YIN pitch with an aperiodicity check, onset/attack handling, a noise-floor gate, and a one-spectrum analysis that reads all six strings of a strum. |
 | `app.js` | Audio graph, UI state, dial, strobe, live string, headstock, guided mode, settings, reference tones, wake lock and iOS audio-session handling. |
+| `headstock.js` | The headstock drawing: generated maple and rosewood textures, chrome tuners, wound strings, nut and string tree. Generic six-in-line shape. |
 | `bg.js` | Living WebGL background that follows the tuner state (CSS gradient fallback). |
 | `sw.js` | Offline cache, network-first so updates arrive. **Bump `VERSION` on every release.** |
 
