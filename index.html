@@ -15,7 +15,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -34,12 +34,18 @@
 </svg>
 
 <div class="app" id="app" data-mode="idle">
-  <header class="top">
+  <header class="top"><div class="top-row">
     <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>تیونر</span></div>
     <div class="top-actions">
       <button class="chip" id="guide" aria-pressed="false"><svg class="ico"><use href="#i-guide"/></svg><span id="guideText">راهنما</span></button>
       <button class="chip" id="tuningChip" aria-label="کوک و تنظیمات"><span id="tuningName">استاندارد</span></button>
     </div>
+  </div>
+    <nav id="modes" aria-label="حالت تشخیص">
+      <button data-tool="tune" aria-pressed="true">کوک ساز</button>
+      <button data-tool="free" aria-pressed="false">شنیدن آزاد</button>
+      <button data-tool="practice" aria-pressed="false">تمرین</button>
+    </nav>
   </header>
 
   <section class="hero" aria-live="polite">
@@ -49,6 +55,7 @@
         <circle class="dial-hold" id="hold" cx="100" cy="100" r="92" pathLength="100" stroke-dasharray="0 100"/>
       </svg>
       <div class="readout">
+        <div id="heard" dir="ltr"></div>
         <div class="note" id="note"></div>
         <div class="cents" id="cents" dir="ltr"></div>
       </div>
@@ -62,6 +69,15 @@
     <svg id="headstock" viewBox="-36 -62 396 190" dir="ltr"></svg>
   </section>
 
+  <section id="studio" hidden aria-label="نت‌های شنیده‌شده">
+    <div class="studio-row">
+      <strong id="bankTitle">نت‌های شنیده‌شده</strong>
+      <select id="exercise" hidden aria-label="انتخاب تمرین"></select>
+      <button class="chip" id="capture" disabled>تمرین با این نت‌ها</button>
+    </div>
+    <div id="voices" dir="ltr"></div>
+    <p id="feedback" class="caption"></p>
+  </section>
   <nav class="dock">
     <button class="round" id="settings" aria-label="تنظیمات"><svg class="ico"><use href="#i-sliders"/></svg></button>
     <button class="mic" id="mic" aria-label="روشن کردن میکروفون" aria-pressed="false"><span class="mic-ring"></span><svg class="ico"><use href="#i-mic"/></svg></button>
@@ -79,6 +95,14 @@
       <button type="button" class="action" id="create">＋ ساز و کوک دلخواه</button>
       <button type="button" class="action quiet" id="edit" hidden>ویرایش</button>
       <button type="button" class="action quiet" id="learn">آموزش</button>
+    </div>
+    <div class="row" id="groupRow" hidden>
+      <span>تمرکز روی سیم‌ها</span>
+      <div class="seg" id="groups">
+        <button type="button" data-group="all">همه</button>
+        <button type="button" data-group="low">بم</button>
+        <button type="button" data-group="high">زیر</button>
+      </div>
     </div>
     <div class="tunings" id="tunings" role="radiogroup"></div>
     <div class="row">
@@ -104,6 +128,13 @@
       <span class="row-label">ورودی</span>
       <select id="device"></select>
     </label>
+    <label class="row"><span class="row-label">گزارش تست ساز</span>
+      <input type="checkbox" class="switch" id="measure">
+    </label>
+    <div id="testActions" hidden>
+      <p class="caption">فقط عددهای تشخیص روی همین صفحه می‌مونن. صدا ذخیره یا ارسال نمی‌شه. برای پاک کردن گزارش، گزینه رو خاموش کن.</p>
+      <button type="button" class="action" id="download" disabled>دریافت گزارش تست</button>
+    </div>
     <p class="about" id="inputInfo" hidden></p>
     <p class="about" id="about" dir="rtl"></p>
   </form>
@@ -129,6 +160,9 @@
     <div class="caption">سیم رو انتخاب کن یا برای جابه‌جایی بکش.</div>
     <div class="pitch-controls">
       <div class="row"><strong id="selectedString"></strong><output dir="ltr" id="pitchInfo"></output></div>
+      <div class="row"><label for="register">گروه سیم</label>
+        <select id="register"><option value="">بدون گروه</option><option value="low">بم</option><option value="high">زیر</option></select>
+        <button type="button" id="useHeard" class="action quiet" hidden></button></div>
       <div id="palette" dir="ltr"></div>
       <div class="row"><span>نیم‌پرده</span>
         <div class="stepper" dir="ltr"><button type="button" class="round small" data-step="-1">−</button><button type="button" class="round small" data-step="1">+</button></div>
@@ -154,17 +188,21 @@
       <li>عدد منفی یعنی صدا بمه. کم‌کم سیم رو سفت کن. برای عدد مثبت شل کن. جهت پیچ ممکنه روی ساز تو فرق کنه.</li>
       <li>وقتی حلقهٔ سبز کامل شد، سیم کوکه. در حالت راهنما، سیم بعدی خودکار انتخاب می‌شه.</li>
       <li>برای بررسی هم‌زمان، در حالت خودکار سیم‌های باز رو با یک حرکت بزن. علامت ≈ یعنی عدد تقریبیه. اون سیم رو تکی امتحان کن.</li>
+      <li>بالای عدد، نت شنیده‌شده و فرکانس رو می‌بینی. نت بزرگ وسط حلقه هدفه. اگه متفاوتن، سیم رو خودت انتخاب کن.</li>
+      <li>در شنیدن آزاد، یک نت یا آکورد بزن. برای تکرار همون نت‌ها «تمرین با این نت‌ها» رو بزن. از تنظیمات هم می‌تونی آخرین نت شنیده‌شده رو روی سیم دلخواه بذاری.</li>
+      <li>در تمرین، یکی از آکوردها یا سازت رو انتخاب کن. نت‌ها رو هم‌زمان بزن. خط تیره یعنی نت هنوز تشخیص داده نشده. نت‌های هم‌صدا و اکتاوهای مشترک ممکنه جدا نشن.</li>
     </ol>
     <button class="action primary">فهمیدم</button>
   </form>
 </dialog>
 <div class="toast" id="toast" role="alert" hidden></div>
 
-<script src="bg.js?v=8"></script>
-<script src="headstock.js?v=8"></script>
-<script src="head3d.js?v=8"></script>
-<script src="tracking.js?v=8"></script>
-<script src="instruments.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="bg.js?v=9"></script>
+<script src="headstock.js?v=9"></script>
+<script src="head3d.js?v=9"></script>
+<script src="tracking.js?v=9"></script>
+<script src="instruments.js?v=9"></script>
+<script src="studio.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

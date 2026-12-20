@@ -1,6 +1,6 @@
 /* Each version is installed atomically. Keep caches from other sites on this origin. */
-const VERSION = 'tuner-v8';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'instruments.js', 'tracking.js',
+const VERSION = 'tuner-v9';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'instruments.js', 'tracking.js', 'listening.js', 'studio.js',
   'bg.js', 'headstock.js', 'head3d.js', 'dsp.js', 'worker.js', 'capture-worklet.js',
   'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon.svg', 'icons/icon-192.png',
   'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];

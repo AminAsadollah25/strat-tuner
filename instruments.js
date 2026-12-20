@@ -23,6 +23,12 @@ function buildStringBank(svg, notes) {
 }
 
 function syncInstrument() {
+  const groups=Array.isArray(state.tuning.groups)?state.tuning.groups:[];
+  $('#groupRow').hidden=!groups.some(Boolean);
+  for(const b of $('#groups').children){
+    b.disabled=b.dataset.group!=='all' && !groups.includes(b.dataset.group);
+    b.setAttribute('aria-pressed',String(state.group===b.dataset.group));
+  }
   $('#edit').hidden = !state.tuning.id.startsWith('custom-');
   $('#headRow').hidden = state.tuning.notes.length !== 6;
 }
@@ -30,7 +36,7 @@ function syncInstrument() {
 function initBuilder() {
   const dialog = $('#builder'), strip = $('#draftStrings'), name = $('#instrumentName');
   const label = m => NAMES[m % 12]+(Math.floor(m/12)-1);
-  let draft, index, editing, drag, deleting;
+  let draft, groups, heard, index, editing, drag, deleting;
   function showError(text) {
     $('#buildError').textContent = text;
     $('#buildError').hidden = !text;
@@ -39,6 +45,9 @@ function initBuilder() {
     deleting = false;
     $('#deleteInstrument').textContent = 'حذف';
     const m = draft[index];
+    $('#register').value=groups[index];
+    $('#useHeard').hidden=!(heard>=28 && heard<=83);
+    if(!$('#useHeard').hidden)$('#useHeard').textContent='استفاده از '+label(heard);
     $('#count').textContent = fa(draft.length);
     $('#selectedString').textContent = 'سیم '+fa(draft.length-index);
     $('#pitchInfo').textContent = label(m)+' · '+freq(m).toFixed(2)+' Hz';
@@ -52,7 +61,7 @@ function initBuilder() {
       b.type = 'button';
       b.dataset.pos = i;
       b.setAttribute('aria-pressed',String(i===index));
-      b.innerHTML = '<small>'+fa(draft.length-i)+'</small>'+label(v);
+      b.innerHTML = '<small>'+fa(draft.length-i)+(groups[i]==='low'?' بم':groups[i]==='high'?' زیر':'')+'</small>'+label(v);
       b.onclick = () => { index=i; render(); strip.children[index].focus({preventScroll:true}); };
       strip.append(b);
     });
@@ -69,6 +78,8 @@ function initBuilder() {
   function open(edit) {
     editing = edit ? state.tuning : null;
     draft = [...state.tuning.notes];
+    groups = draft.map((_,i)=>['high','low'].includes(state.tuning.groups?.[i])?state.tuning.groups[i]:'');
+    heard=lastHeard;
     index = 0;
     name.value = edit ? editing.name : '';
     $('#deleteInstrument').hidden = !edit;
@@ -78,6 +89,7 @@ function initBuilder() {
   }
   function move(from,to) {
     if (to < 0 || to >= draft.length) return;
+    groups.splice(to,0,groups.splice(from,1)[0]);
     draft.splice(to,0,draft.splice(from,1)[0]);
     index=to;
     render();
@@ -112,12 +124,13 @@ function initBuilder() {
   $('#right').onclick = () => move(index,index+1);
   $('#removeString').onclick = () => {
     if (draft.length <= 1) return;
-    draft.splice(index,1);
+    draft.splice(index,1);groups.splice(index,1);
     index=Math.min(index,draft.length-1);
     render();
   };
   $('#addString').onclick = () => {
     if (draft.length >= 12) return;
+    groups.push('');
     draft.push(Math.min(83,draft[draft.length-1]+5));
     index=draft.length-1;
     render();
@@ -133,11 +146,13 @@ function initBuilder() {
   for (const b of dialog.querySelectorAll('[data-step]')) {
     b.onclick = () => { draft[index]+=Number(b.dataset.step); render(); };
   }
+  $('#register').onchange=e=>{ groups[index]=e.target.value; render(); };
+  $('#useHeard').onclick=()=>{ if(heard>=28 && heard<=83) { draft[index]=heard; render(); } };
   function save(remove) {
     const sets = TUNINGS.filter(t => t.id.startsWith('custom-') && t !== editing);
     const choice = remove ? TUNINGS[0] : {
       id: editing ? editing.id : 'custom-'+Date.now(),
-      name: name.value.trim(), notes:[...draft]
+      name: name.value.trim(), notes:[...draft],groups:[...groups]
     };
     if (!remove) sets.push(choice);
     try {
@@ -146,6 +161,7 @@ function initBuilder() {
     if (editing) TUNINGS.splice(TUNINGS.indexOf(editing),1);
     if (!remove) TUNINGS.push(choice);
     state.tuning=choice;
+    state.group='all';
     store.set('tuning',choice.id);
     dialog.close();
     $('#sheet').close();

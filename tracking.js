@@ -39,21 +39,26 @@
           (hist.length && Math.abs(c-hist[hist.length-1].c) > 35)) this.reset();
       this.index = i;
       this.last = t;
-      this.history.push({c, t, ap:e.ap, mixed:e.mixed});
+      this.history.push({c, t, ap:e.ap, phase:e.phase, mixed:e.mixed});
       if (this.history.length > 5) this.history.shift();
       const recent = this.history.slice(-3);
       if (recent.length < 2) return null;
       const values = recent.map(r => r.c);
       const spread = Math.max(...values)-Math.min(...values);
       const mixed = recent.some(r => r.mixed);
-      const precise = recent.length === 3 && spread < (mixed ? 9 : 14) &&
+      const quick = recent.length === 2 && !mixed && spread < 3 &&
+        recent.every(r => r.phase && r.ap < .025);
+      const precise = quick || (!mixed || hist.length >= 4) && recent.length === 3 && spread < (mixed ? 9 : 14) &&
         (recent.filter(r => r.ap < .05).length >= 2 || (this.history.length >= 4 && spread < 6));
       const value = median(values);
+      // The display can damp sub-cent jitter, the lock always uses the raw values.
+      if (hist.length === 2 || !precise || Math.abs(value-this.shown)>4) this.shown=value;
+      else this.shown += (value-this.shown) * (Math.abs(value-this.shown)>1.5 ? .68 : .32);
       if (!precise || mixed || Math.abs(value) > IN_TUNE || Math.abs(c) > 4 || spread > 5) {
         this.since = null;
       } else if (this.since === null) this.since = t;
       const progress = this.since === null ? 0 : Math.min(1, (t-this.since)/LOCK_SECONDS);
-      return {i, c:value, precise, mixed, progress};
+      return {i, c:value, shown:this.shown, precise, mixed, progress};
     }
   }
 
@@ -62,9 +67,25 @@
     return targets.map((f,i) => {
       const r = res[i];
       if (!r) return null;
+      // A low string can supply the entire "reading" of a silent upper
+      // string. Only show a tentative offset after three independent frames.
+      const independent = frame => {
+        const f0=frame[i].f, offset=cents(f0,f);
+        if (Math.abs(offset)<=6) return false;
+        return frame.every((lower,j)=>{
+          if (!lower || targets[j]>=f) return true;
+          const h=Math.round(f0/lower.f);
+          return h<2 || Math.abs(cents(f0,h*lower.f))>=5;
+        });
+      };
+      if (r.approx) {
+        if (previous.length<2 || !independent(res) ||
+            previous.slice(0,2).some(frame=>!frame[i] || !independent(frame) ||
+              Math.abs(cents(r.f,frame[i].f))>=5)) return null;
+      }
       const recent = [r.f];
       for (const frame of previous) {
-        if (!frame[i] || Math.abs(cents(frame[i].f, r.f)) > 12) break;
+        if (!frame[i] || !!frame[i].approx !== !!r.approx || Math.abs(cents(frame[i].f, r.f)) > 12) break;
         recent.push(frame[i].f);
       }
       return {c:cents(median(recent), f), approx:r.approx || recent.length < 2, at:now};

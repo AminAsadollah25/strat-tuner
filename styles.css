@@ -437,3 +437,58 @@ select {
 }
 
 .app[data-mode="strum"] .cents { direction: rtl; font-size: clamp(11px,6cqw,18px); }
+
+/* Listening, tuning and practice share one meter. */
+.top { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.top-row,.studio-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+#modes { display:flex; width:min(100%,420px); padding:3px; border:1px solid var(--line); background:#100d0baa; border-radius:17px; justify-self:center; }
+#modes button { flex:1; border-radius:13px; font-size:14px; color:var(--dim); min-height:36px; }
+#modes [aria-pressed=true], #groups [aria-pressed=true] { color:var(--amber); background:#422c18; font-weight:700; }
+#heard { position:absolute; top:14%; font-size:clamp(9px,5.6cqw,20px); color:var(--dim); font-weight:500; }
+.app[data-mode=pitch] .note,.app[data-mode=listen] .note { font-size:34cqw; }
+.app[data-mode=listen] .cents { font-size: max(11px,7cqw); }
+.app[data-mode=listen] .dial::after { opacity:.45; }
+.app[data-attack=true] .dial-track { stroke:var(--amber); }
+#studio { grid-area:head; display:grid; gap:10px; align-self:center; width:min(100%,510px); margin:auto; padding:16px; border:1px solid var(--line); border-radius:20px; background:#15110dd9; }
+.studio-row { font-size:14px; }
+select#exercise,select#register { border:1px solid var(--line); border-radius:10px; background:#251d16; padding:6px 10px; max-width:60%; }
+#voices { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; min-height:62px; align-items:center; }
+#voices div { flex:1 1 19%; max-width:94px; min-width:46px; text-align:center; font-size:20px; font-weight:700; border:1px solid var(--line); color:var(--dim); border-radius:13px; padding:5px 0; background:#0f0b09; }
+#voices span { display:block; font-size:13px; font-weight:500; }
+#voices .hit { color:var(--ok); border-color:#5fd99f88; }
+#voices .heard { color:var(--amber); }
+#voices .off { color:var(--off); }
+#capture { font-size:12px; color:var(--amber); }
+#capture:disabled { opacity:.5; cursor:default; }
+#feedback { margin:0; min-height:21px; }
+#useHeard { flex:0 1 auto; font-size:12px; padding:6px; }
+.key.excluded { opacity:.22; pointer-events:none; }
+@media (min-width:800px), (max-height:520px) and (orientation:landscape) {
+  .top {display:flex;position:relative;}
+  .top-row {width:100%;}
+  #modes {position:absolute; left:45%; transform:translateX(-50%); width:min(40%,390px);}
+  .top-actions #tuningName {max-width:14vw}
+}
+@media (max-height:740px) {
+  .top {gap:6px}
+  #modes button {min-height:31px;font-size:13px}
+  #studio {padding:9px;gap:4px}
+  #voices {min-height:48px}
+  #voices div {padding:2px 0;font-size:16px}
+}
+@media (max-width:380px) {
+  .studio-row { font-size:12px; }
+  .hero {gap:4px}
+  #headstock[data-type=twin] {max-height:27svh}
+  #capture { padding-inline:6px; font-size:11px; }
+}
+@media (max-height:520px) and (orientation:landscape) {
+  .brand span {display:none}
+  .chip {padding-inline:7px; font-size:12px}
+  #modes {width:39%;left:40%}
+  #modes button {font-size:12px}
+  .top-actions #tuningName {max-width:12vw}
+}
+.app[data-tool=practice] .cents {direction:rtl;font-size:clamp(9px,5.8cqw,17px)}
+.app[data-tool=practice] .note {font-size:30cqw}
+.app:not([data-tool=tune]) .strobe {display:none}

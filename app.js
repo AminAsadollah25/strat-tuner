@@ -12,7 +12,7 @@ const TUNINGS = [
   { id: 'openg', name: 'Open G', notes: [38, 43, 50, 55, 59, 62] },
   { id: 'dadgad', name: 'DADGAD', notes: [38, 45, 50, 55, 57, 62] },
 ];
-const APP_VERSION = 8;  /* keep in step with VERSION in sw.js */
+const APP_VERSION = 9;  /* keep in step with VERSION in sw.js */
 const IN_TUNE = Tuning.IN_TUNE;      // cents: one threshold everywhere
 const NEAR = 15;        // cents: amber beyond IN_TUNE, red beyond this
 const HOLD = 240;       // ms without readings before the display dims
@@ -42,6 +42,7 @@ const state = {
   deviceId: store.get('device', null),
   tick: store.get('tick', true),
   head: store.get('head', 'six') === 'twin' ? 'twin' : 'six',   /* headstock: six in line or three a side */
+  tool: 'tune', group:'all',
   locked: null,
   guided: false,
   on: false,
@@ -82,7 +83,11 @@ async function ensureGraph(c) {
   if (tap) return;
   worker = new Worker('worker.js?v=' + APP_VERSION);
   worker.onmessage = ({ data }) => {
-    if (data.session === session && state.on) data.events.forEach(handle);
+    if (data.session !== session || !state.on) return;
+    for(const e of data.events){
+      handle(e);
+      if(measuring && !document.hidden && performance.now()>=muteUntil) logMeasurement(e);
+    }
   };
   worker.onerror = () => { stopMic(); toast('تحلیل صدا متوقف شد. صفحه رو دوباره باز کن.'); };
   sink = c.createGain();
@@ -112,13 +117,17 @@ function releaseStream() {
 
 function resetAnalysis() {
   clearTimeout(advanceTimer);
-  if (state.guided && state.done[state.locked]) state.locked = nextUndone(state.locked);
+  if (state.guided && state.done[state.locked]) {
+    const next=nextUndone(state.locked);
+    state.locked=next<0 ? null : next;
+  }
   session++;
+  clearVoices(); lastAttack=-Infinity;
   tracker.reset();
   polyHist = []; readings = []; lastStrumAt = -1e9;
   view.mode = null; view.at = -1e9;
   doneAt = cheerUntil = -1e9;
-  if (worker && stream) worker.postMessage({ type: 'init', session, sampleRate: ctx.sampleRate, targets: targets() });
+  if (worker && stream) worker.postMessage({ type: 'init', session, sampleRate: ctx.sampleRate, targets: targets(), mode:state.tool, a4:state.a4 });
 }
 
 async function startMic() {
@@ -240,8 +249,16 @@ function playReference() {
   if (!state.on) setSession('playback');
   const c = audioCtx(), t = c.currentTime + 0.04, notes = state.tuning.notes;
   const now = performance.now();
+  if(state.tool!=='tune'){
+    const chord=state.tool==='practice'?practiceNotes:[69];
+    chord.forEach(m=>pluckTone(freq(m),t));
+    referenceUntil=muteUntil=now+2600;
+    referenceTimers.push(setTimeout(stopReference,2600));
+    resetAnalysis();
+    return;
+  }
   const i = state.locked !== null ? state.locked : (view.mode === 'pitch' && now - view.at < FORGET ? view.string : null);
-  const seq = i !== null ? [i] : notes.map((_, k) => k);
+  const seq = i !== null ? [i] : activeIndices();
   seq.forEach((k, n) => {
     pluckTone(freq(notes[k]), t + n * 0.5);
     referenceTimers.push(setTimeout(() => ping(k), 40 + n * 500));
@@ -260,26 +277,36 @@ function handle(e) {
       tracker.reset();
       polyHist = [];
       view.progress = 0;
-      if (e.attack && now >= muteUntil) view.mode = null;
+      if (e.attack && now >= muteUntil) { view.mode = null; lastAttack=now; }
     }
     return;
   }
   if (!state.on || now < muteUntil || document.hidden) return;
-  if (e.type === 'pitch') onPitch(e, now);
+  if (e.type === 'notes') listenFrame(e,now);
+  else if (e.type === 'pitch') onPitch(e, now);
   else if (e.type === 'strum' && state.locked === null) onStrum(e.res, now);
 }
 
 function onPitch(e, now) {
   const match = tracker.pitch(e, targets(), state.locked);
-  if (!match) {
-    if (tracker.index === null) { view.progress = 0; view.mode = null; }
+  if (!match || (!match.ambiguous && !included(match.i))) {
+    if (tracker.index === null || !included(tracker.index)) {
+      view.progress = 0;
+      if (!e.mixed && e.ap<.05 && Number.isFinite(e.f)) {
+        Object.assign(view,{mode:'outside',string:null,f:e.f,at:now});
+      } else view.mode=null;
+    }
     return;
   }
   if (match.ambiguous) {
     Object.assign(view, {mode:'ambiguous', string:null, at:now});
     return;
   }
-  const {i,c,precise,progress,mixed} = match;
+  const {i,precise,progress,mixed} = match;
+  // Do not flash unverified names from a residual tail or a noisy frame.
+  if (!precise && (mixed || e.ap>=.05)) { view.progress=0; return; }
+  const c=(Math.abs(match.shown)<=IN_TUNE) === (Math.abs(match.c)<=IN_TUNE) ? match.shown : match.c;
+  if(precise && !mixed)lastHeard=nearest(e.f);
   polyHist = [];
   if (!precise && view.mode === 'pitch' && view.string === i && now-view.at < 85) return;
   Object.assign(view, {mode:precise ? 'pitch' : 'preview', string:i, cents:c, at:now, progress, mixed});
@@ -294,6 +321,7 @@ function onStrum(res, now) {
   lastStrumAt = now;
   tracker.reset();
   readings = Tuning.strum(res, polyHist, targets(), now);
+  readings=readings.map((r,i)=>included(i)?r:null);
   polyHist.unshift(res);
   if (polyHist.length > 3) polyHist.pop();
   readings.forEach((r,i) => {
@@ -319,7 +347,7 @@ function complete(i, now) {
   }, 300);
 }
 function nextUndone(from) {
-  for (let k = 1; k <= state.done.length; k++) { const j = (from + k) % state.done.length; if (!state.done[j]) return j; }
+  for (let k = 1; k <= state.done.length; k++) { const j = (from + k) % state.done.length; if (included(j) && !state.done[j]) return j; }
   return -1;
 }
 
@@ -341,7 +369,10 @@ function buildHeadstock() {
   stringEls = r.strings;
   keyEls.forEach(k => {
     const i = +k.dataset.i;
+    k.setAttribute('aria-disabled',String(!included(i)));
+    k.setAttribute('tabindex',included(i)?'0':'-1');
     const act = () => {
+      if(!included(i))return;
       if (state.guided) lock(i);
       else lock(state.locked === i ? null : i);
     };
@@ -353,6 +384,8 @@ let h3d = null, no3d = false;
 let keyEls = [], stringEls = [];
 
 function resetTuning() {
+  if(!activeIndices().length)state.group='all';
+  updateExercise();
   if (referenceUntil) stopReference();
   buildHeadstock();
   resetAnalysis();
@@ -360,12 +393,13 @@ function resetTuning() {
   state.done = state.tuning.notes.map(() => false);
   view.mode = null;
   cache.clear();
-  $('#tuningName').textContent = state.tuning.name + (state.a4 !== 440 ? ` · ${fa(state.a4)}` : '');
+  $('#tuningName').textContent = state.tuning.name + (state.group==='all'?'':state.group==='low'?' · بم':' · زیر') + (state.a4 !== 440 ? ` · ${fa(state.a4)}` : '');
   if (state.guided) lock(nextUndone(-1));
   syncGuide();
 }
 
 function lock(i) {
+  if (i!==null && !included(i))return;
   if (i !== null && view.mode && view.string !== i) view.mode = null; /* show the new target at once */
   state.locked = i;
   clearTimeout(advanceTimer);
@@ -375,7 +409,7 @@ function lock(i) {
 function setGuided(on) {
   state.guided = on;
   if (on) {
-    if (state.done.every(Boolean)) state.done = state.done.map(() => false);
+    if (activeIndices().every(i=>state.done[i])) state.done = state.done.map(() => false);
     lock(nextUndone(-1));
   } else lock(null);
   syncGuide();
@@ -383,7 +417,7 @@ function setGuided(on) {
 function syncGuide() {
   const b = $('#guide');
   b.setAttribute('aria-pressed', String(state.guided));
-  $('#guideText').textContent = state.guided ? `${fa(state.done.filter(Boolean).length)}/${fa(state.done.length)}` : 'راهنما';
+  $('#guideText').textContent = state.guided ? `${fa(activeIndices().filter(i=>state.done[i]).length)}/${fa(activeIndices().length)}` : 'راهنما';
 }
 
 function ping(i) {
@@ -444,6 +478,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - (lastFrame || now)) / 1000);
   lastFrame = now;
+  if(ensemble.length && now-lastVoices>FORGET)clearVoices();
   const age = now - view.at;
   const mode = !state.on ? 'idle' : view.mode && age < FORGET ? view.mode : 'wait';
   const live = age < HOLD;
@@ -452,13 +487,26 @@ function frame(now) {
   let note = '', centsTxt = '', hint = '', icon = '#i-check', tune = '', far = false, justDone = false;
   let holdP = 0;
 
-  if (mode === 'preview') {
+  let heard='';
+  if (mode==='listen') {
+    const d=studioDisplay(live);
+    if(d){({note,heard,centsTxt,hint}=d);tune=d.tune||'';}
+    icon='';
+  } else if(mode==='outside'){
+    note=noteHTML(nearest(view.f));
+    centsTxt=view.f.toFixed(2)+' Hz';
+    hint=target===null?'نت خارج از کوک انتخابی':'هدف · '+nameOf(notes[target]);
+    icon='';
+  } else if (mode === 'preview') {
     note = noteHTML(notes[view.string]);
     hint = live ? 'دارم گوش می‌دم…' : 'سیم رو دوباره بزن';
   } else if (mode === 'ambiguous') {
     hint = 'سیم مورد نظر رو انتخاب کن';
   } else if (mode === 'pitch') {
     const i = view.string, c = view.cents;
+    const actual=freq(notes[i])*2**(c/1200);
+    const detected=nearest(actual);
+    heard=nameOf(detected)+' · '+actual.toFixed(1)+' Hz';
     note = noteHTML(notes[i]);
     centsTxt = (view.mixed ? '≈ ' : '') + fmtCents(c) + '¢';
     tune = Math.abs(c) <= IN_TUNE ? 'ok' : c < 0 ? 'flat' : 'sharp';
@@ -469,29 +517,38 @@ function frame(now) {
     hint = tune === 'ok' ? (state.done[i] ? 'کوک شد' : 'نگه دار') : tune === 'flat' ? 'سفت کن' : 'شل کن';
     icon = tune === 'ok' ? '#i-check' : tune === 'flat' ? '#i-up' : '#i-down';
     if (tune === 'ok' && !state.done[i]) icon = '';
+    if (detected!==notes[i] && target===null) { hint='برای تأیید، سیم هدف رو انتخاب کن'; icon=''; tune=''; far=false; }
     if (view.mixed) { hint = 'این سیم رو تنها بزن'; icon = ''; tune = ''; holdP = 0; }
     if (!live) { hint = state.done[i] && tune === 'ok' ? 'کوک شد' : 'سیم رو دوباره بزن'; icon = ''; }
   } else if (mode === 'strum') {
+    const total=activeIndices().length;
     const good = readings.filter(r => r && !r.approx && Math.abs(r.c) <= IN_TUNE).length;
-    note = `${good}<small>/${notes.length}</small>`;
-    const unknown = notes.length - readings.filter(r => r && !r.approx).length;
+    note = `${good}<small>/${total}</small>`;
+    const unknown = total - readings.filter(r => r && !r.approx).length;
     if (unknown) centsTxt = fa(unknown)+' سیم نامطمئن';
-    hint = good === notes.length ? 'همه کوکن' : unknown ? 'سیم‌های نامطمئن رو تکی بزن' : 'سیم‌های رنگی رو تکی بزن';
-    tune = good === notes.length ? 'ok' : '';
+    hint = good === total ? 'همه کوکن' : unknown ? 'سیم‌های نامطمئن رو تکی بزن' : 'سیم‌های رنگی رو تکی بزن';
+    tune = good === total ? 'ok' : '';
+    if (unknown===total) {
+      note='…'; centsTxt='در حال بررسی';
+      hint=live?'بذار سیم‌ها صدا بدن':'سیم‌ها رو تکی بزن';
+    }
   } else {
     if (target !== null) note = noteHTML(notes[target]);
     if (now < cheerUntil) { hint = 'همه‌ی سیم‌ها کوکن'; tune = 'ok'; note = '✓'; }
     else if (mode === 'idle') { hint = 'میکروفون رو روشن کن'; if (target === null) note = '<span class="go">شروع</span>'; }
+    else if (state.tool!=='tune') hint=state.tool==='free'?'یک نت یا آکورد بزن':'نت‌های هدف رو هم‌زمان بزن';
     else if (target !== null) hint = `سیم ${fa(notes.length - target)} رو بزن`;
     else hint = notes.length < 3 ? 'یه سیم بزن' : 'یه سیم بزن یا استرام کن';
   }
+  put('heard',$('#heard'),text,heard);
+  put('attack',app,attr('data-attack'),String(state.on && now-lastAttack<110));
   if (now < referenceUntil) { hint = 'پخش مرجع · برای پایان دوباره بزن'; note = '♫'; centsTxt = ''; tune = ''; }
   if (!live && mode === 'pitch') holdP = state.done[view.string] && tune === 'ok' ? 1 : 0;
   holdShown += (holdP - holdShown) * (holdP > holdShown ? 0.35 : 0.15);
 
   /* strobe: drifts right when sharp, left when flat, stands still in tune */
   // One stripe per cycle of beating against the selected reference tone.
-  const v = mode === 'pitch' && live && !view.mixed ?
+  const v = mode === 'pitch' && live && !view.mixed && tune ?
     clamp(freq(notes[view.string]) * (2 ** (view.cents/1200)-1), -9, 9) * 20 : 0;
   stripePos = ((stripePos + v * dt) % 20 + 20) % 20;
   el.stripes.style.transform = `translateX(${(stripePos - 20).toFixed(2)}px)`;
@@ -508,7 +565,7 @@ function frame(now) {
   put('iconShow', el.icon.parentNode, (e, v2) => { e.style.visibility = v2 ? 'visible' : 'hidden'; }, !!icon);
   put('hold', el.hold, attr('stroke-dasharray'), `${(holdShown * 100).toFixed(1)} 100`);
   put('holdVis', el.hold, (e, v2) => { e.style.opacity = v2; }, holdShown > 0.01 ? '1' : '0');
-  put('guide', $('#guideText'), text, state.guided ? `${fa(state.done.filter(Boolean).length)}/${fa(state.done.length)}` : 'راهنما');
+  put('guide', $('#guideText'), text, state.guided ? `${fa(activeIndices().filter(i=>state.done[i]).length)}/${fa(activeIndices().length)}` : 'راهنما');
 
   const lvl = state.on ? clamp((20 * Math.log10(level + 1e-9) + 60) / 50, 0, 1) : 0;
   el.mic.style.setProperty('--lvl', lvl.toFixed(2));
@@ -523,7 +580,7 @@ function frame(now) {
     if (r && now - r.at > FORGET * 4) { readings[i] = null; r = null; }
     const sel = target === i || (target === null && (mode === 'pitch' || mode === 'preview') && live && view.string === i);
     const a = r ? Math.abs(r.c) : 0;
-    const cls = ['key',
+    const cls = ['key', !included(i)?'excluded':'',
       r && !r.approx ? (a <= IN_TUNE ? 'good' : a <= NEAR ? 'near' : 'far') : '',
       r && r.approx ? 'approx' : '',
       r && now - r.at > 1500 ? 'old' : '',
@@ -535,9 +592,9 @@ function frame(now) {
     put('v' + i, k.querySelector('.key-val'), text, r ? (r.approx ? '≈' : '') + fmtCents(r.c) : '');
     put('s' + i, stringEls[i], attr('class'), 'hs-string' + (sel ? ' sel' : '') + (r && !r.approx && a <= IN_TUNE ? ' good' : ''));
   });
-  if (h3d) h3d.frame({
+  if (h3d && state.tool==='tune') h3d.frame({
     string: mode === 'pitch' && live ? view.string : null,
-    turn: mode === 'pitch' && live && !view.mixed && tune !== 'ok' ? (tune === 'flat' ? 1 : -1) : 0,
+    turn: mode === 'pitch' && live && !view.mixed && tune && tune !== 'ok' ? (tune === 'flat' ? 1 : -1) : 0,
     far, level: lvl, ringing: state.on && live, strum: mode === 'strum',
   }, now);
 }
@@ -574,6 +631,7 @@ function buildSheet() {
     row.textContent = t.notes.map(m => NAMES[m % 12]).join(' ');
     b.append(name,row);
     b.onclick = () => {
+      state.group='all';
       state.tuning = t;
       store.set('tuning', t.id);
       resetTuning();
@@ -645,7 +703,9 @@ $('#guide').onclick = () => {
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.closest && e.target.closest('.key') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (e.target.closest?.('select,input') || (e.code==='Space' && e.target.closest?.('button')))return;
   if (e.code === 'Space') { e.preventDefault(); $('#mic').click(); }
+  else if (state.tool!=='tune') { if(e.code==='KeyT')playReference(); }
   else if (/^Digit[1-9]$/.test(e.code) && +e.code.slice(5) <= state.done.length) { const i = state.done.length - +e.code.slice(5); lock(state.locked === i && !state.guided ? null : i); }
   else if (e.code === 'Digit0' || e.code === 'KeyA') { if (state.guided) setGuided(false); else lock(null); }
   else if (e.code === 'KeyG') setGuided(!state.guided);
@@ -664,10 +724,13 @@ document.addEventListener('visibilitychange', () => {
 /* iOS can suspend audio after an interruption: any tap brings it back */
 document.addEventListener('pointerdown', () => { if (ctx && state.on && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true });
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || (location.protocol === 'http:' && window.isSecureContext))) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
 
+initTestLog();
+initStudio();
+app.dataset.tool=state.tool;
 initBuilder();
 resetTuning();
 sizeWave();

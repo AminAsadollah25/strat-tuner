@@ -9,8 +9,8 @@
   const YIN_THRESHOLD = 0.15;
   const AP_MAX = 0.05;      // max aperiodicity accepted as a clean single note
   const MIN_LEVEL = 0.0009;  // absolute RMS floor of the gate
-  const ATTACK = 0.074;      // s skipped after a pluck: the attack runs sharp
-  const STRUM_MIN = 0.4;    // s of signal needed after the onset to read a strum
+  const ATTACK = 0.050;      // s skipped after a pluck: the attack runs sharp
+  const STRUM_MIN = 0.245;    // s of signal needed after the onset to read a strum
 
   const cents = (f, ref) => 1200 * Math.log2(f / ref);
 
@@ -161,7 +161,33 @@
         const others = [];
         res.forEach(r => { if (r) for (let k = 2; k <= 8; k++) others.push(k * r.f); });
         const ps = peaks(t), own = ps.filter(p => others.every(o => Math.abs(o - p.f) > 1.8)), p = own[0] || ps[0];
-        res[i] = p ? { f: p.f, approx: !own[0] || others.some(o => Math.abs(o - p.f) < 4) } : null;
+        // A higher partial often resolves two fundamentals which occupy
+        // the same FFT lobe. Require agreement across distinct orders and
+        // discard peaks explained by other open strings.
+        const evidence=[];
+        for (let h=1;h<=5 && h*t<1580;h++) {
+          if (targets.slice(i+1).some(u=>Math.abs(cents(h*t,u))<85)) continue;
+          for(const q of peaks(h*t,60)){
+            const shared=res.some(r=>{
+              if(!r)return false;
+              const k=Math.round(q.f/r.f);
+              return k>0 && Math.abs(q.f-k*r.f)<Math.max(1.7, q.f*.003);
+            });
+            if(!shared)evidence.push({h,f:q.f/h,m:q.m});
+          }
+        }
+        let best=null, weight=0;
+        for(const candidate of evidence){
+          const group=evidence.filter(q=>Math.abs(cents(q.f,candidate.f))<6);
+          if(new Set(group.map(q=>q.h)).size<2 || !group.some(q=>q.h<=2)) continue;
+          const total=group.reduce((v,q)=>v+q.m,0);
+          if(total>weight){
+            best=group.reduce((v,q)=>v+q.f*q.m,0)/total;
+            weight=total;
+          }
+        }
+        if(best) res[i]={f:best,approx:others.some(o=>Math.abs(o-best)<4)};
+        else res[i]=p ? {f:p.f,approx:!own[0] || others.some(o=>Math.abs(o-p.f)<4)} : null;
       }
     });
     return { res, isStrum: clean >= 3 };
@@ -184,12 +210,12 @@
   // A single strong harmonic cannot select a string, nor can a chord with
   // several similarly strong new fundamentals.
   class HarmonicProbe {
-    constructor(sr) {
+    constructor(sr, span=.098) {
       this.sr = sr;
-      this.d = Math.round(sr * .015);
+      this.d = Math.round(sr * span*.153);
       this.back = Math.round(sr * .16);
-      this.w = Float32Array.from({ length: Math.round(sr * .098) },
-        (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (Math.round(sr * .098) - 1)));
+      this.w = Float32Array.from({ length: Math.round(sr * span) },
+        (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (Math.round(sr * span) - 1)));
       this.x = new Float32Array(this.w.length + this.d + this.back);
     }
 
@@ -236,8 +262,77 @@
     }
   }
 
+  // Spectral evidence independent of the instrument. Retain the strongest
+  // peaks and interpolate off-bin frequencies on the log-magnitude curve.
+  class PeakBank {
+    constructor(size, sr) {
+      this.sr = sr;
+      this.re = new Float64Array(size);
+      this.im = new Float64Array(size);
+      this.mag = new Float64Array(size/2+1);
+    }
+    read(ring, pos, len, limit) {
+      const {re,im,mag,sr} = this, hz = sr/re.length;
+      re.fill(0); im.fill(0);
+      for (let j=0; j<len; j++) {
+        const w = .5-.5*Math.cos(2*Math.PI*j/(len-1));
+        re[j] = ring[(pos+ring.length-len+j)%ring.length]*w;
+      }
+      fft(re,im);
+      let max=0;
+      const end = Math.min(mag.length-1,Math.floor(limit/hz));
+      for(let j=0;j<=end;j++){
+        mag[j]=Math.hypot(re[j],im[j]);
+        if(j*hz>30) max=Math.max(max,mag[j]);
+      }
+      const peaks=[];
+      for(let j=Math.ceil(27/hz);j<end;j++){
+        if(mag[j]<=max*.048 || mag[j]<=mag[j-1] || mag[j]<mag[j+1]) continue;
+        const a=Math.log(mag[j-1]+1e-12), b=Math.log(mag[j]), c=Math.log(mag[j+1]+1e-12);
+        const delta=.5*(a-c)/(a-2*b+c);
+        peaks.push({f:(j+delta)*hz, m:mag[j]/max});
+      }
+      return peaks.sort((a,b)=>b.m-a.m).slice(0,40);
+    }
+  }
+
+  // A body resonance may mask the fundamental. Fit harmonics to the
+  // measured peaks, with the tuning used only to bound the search.
+  function recover(peaks, targets) {
+    const fits=[];
+    for(const target of targets) {
+      const parts=[];
+      for(let h=1;h<=6;h++){
+        const p=peaks.find(p=>Math.abs(cents(p.f,h*target))<64 && p.m>.09);
+        if(p)parts.push({h,f:p.f/h,m:p.m});
+      }
+      if(parts.length<2)continue;
+      let best=null;
+      for(const seed of parts) {
+        const group=parts.filter(p=>Math.abs(cents(p.f,seed.f))<(p.h===1?25:16));
+        if(group.length<2 || group[0].h>2 || !group.some(p=>p.h%2) ||
+            (group.length===2 && group[0].h!==1 && group[1].h!==3))continue;
+        let sum=0, weight=0, power=0;
+        for(const p of group){
+          const w=p.m*Math.min(3,p.h);
+          sum+=p.f*w; weight+=w; power+=p.m;
+        }
+        const score=power*Math.sqrt(group.length);
+        if(!best || score>best.score) best={f:sum/weight,score,group};
+      }
+      if(best && best.score>1.05 && (best.group.length>=3 ||
+          best.group[1].m>.34 && best.group[0].m>.25)) fits.push(best);
+    }
+    fits.sort((a,b)=>b.score-a.score);
+    const top=fits[0];
+    if(!top || !top.group.some(p=>p.h>1 && p.m>.29) || (fits[1] && fits[1].score>top.score*.62)) return null;
+    const competing=peaks.filter(p=>p.m>.33 && !top.group.some(g=>Math.abs(cents(g.f*g.h,p.f))<5));
+    if(competing.length>2 || (competing.length && top.group.length<3 && top.score<1.6))return null;
+    return top.f;
+  }
+
   /* Streaming analyser: feed it microphone blocks, get events back.
-     level  {rms}               every hop (~21 ms)
+     level  {rms}               every hop (~16 ms)
      pitch  {f, ap}             a clean single note
      strum  {res:[{f,approx}]}  several strings at once */
   class Analyser {
@@ -254,13 +349,16 @@
       const a = lowpass(2000, this.sr), b = lowpass(2000, this.sr);
       this.lp = v => b(a(v));
       this.n = 0;
-      this.hop = 1024; this.sinceHop = 0; this.hops = 0;
+      this.hop = 768; this.sinceHop = 0; this.hops = 0;
       this.noise = 0.001; this.env = 0; this.onset = -1e9;
       this.targets = []; this.minPitch = FMIN;
+      this.fastWin = Float32Array.from({ length: 2560 }, (_,i) => .5 - .5*Math.cos(2*Math.PI*i/2559));
       this.window = new Float32Array(4096);
-      this.refineBuffer = new Float32Array(5120);
+      this.refineBuffer = new Float32Array(6144);
       this.coarse = new Float32Array(Math.floor(4096 / this.dec));
+      this.bank = new PeakBank(8192,this.loSr);
       this.probe = new HarmonicProbe(this.loSr);
+      this.shortProbe = new HarmonicProbe(this.loSr,.065);
       this.lastMixed = this.lastClean = this.lastStrum = -Infinity;
       this.silent = true;
       this.win = new Float32Array(4096);
@@ -299,22 +397,25 @@
     }
 
     analyse() {
-      const N = 4096, x = this.window, s0 = this.midPos - N;
+      // Short first pass for an isolated attack, full aperture once settled.
+      const t = this.n / this.sr;
+      const fast = t-this.onset < .098 && this.minPitch >= 45;
+      const N = fast ? this.fastWin.length : 4096, win = fast ? this.fastWin : this.win;
+      const x = this.window, s0 = this.midPos - N;
       for (let i = 0; i < N; i++) x[i] = this.mid[(s0 + i) & 8191];
       let e = 0, es = 0;
-      for (let i = 0; i < N; i++) { e += x[i] * x[i]; if (i >= N - 1024) es += x[i] * x[i]; }
-      const rms = Math.sqrt(e / N), srms = Math.sqrt(es / 1024);
-      const t = this.n / this.sr;
+      for (let i = 0; i < N; i++) { e += x[i] * x[i]; if (i >= N - this.hop) es += x[i] * x[i]; }
+      const rms = Math.sqrt(e / N), srms = Math.sqrt(es / this.hop);
       this.hops++;
 
       /* noise floor: falls quickly to quiet levels, creeps up slowly */
-      this.noise = rms < this.noise ? this.noise + (rms - this.noise) * (1 - Math.sqrt(.7)) : this.noise * Math.sqrt(1.01);
+      this.noise = rms < this.noise ? this.noise + (rms - this.noise) * (1 - Math.sqrt(.7)) : this.noise * 1.0037;
       this.noise = Math.max(this.noise, 2e-5);
       const gate = Math.max(MIN_LEVEL, this.noise * 6);
       const attack = srms > gate && (this.silent || (t - this.onset > .10 && srms > this.env * 1.65));
       if (attack) this.onset = t;
       this.silent = rms < gate && srms < gate;
-      this.env = srms;
+      this.env = Math.max(srms,this.env*.70);
 
       const events = [{ type: 'level', rms, gate, attack, t }];
       if (rms < gate || srms < gate * .6 || t - this.onset < ATTACK) return events;
@@ -323,36 +424,64 @@
       // Keep the 4096-sample full-rate buffer for phase and harmonic checks.
       const dec = this.dec, len = Math.floor(N / dec), coarse = this.coarse;
       for (let i = 0; i < len; ++i) coarse[i] = this.lo[(this.loPos + this.lo.length - len + i) % this.lo.length];
-      const p = yin(coarse, this.loSr, this.minPitch);
+      const p = yin(coarse.subarray(0, len), this.loSr, this.minPitch);
       // More tolerant only close to the selected tuning. This is a preview, not confirmation.
       const close = p && this.targets.some(f => Math.abs(cents(p.f, f)) < 55);
-      if (p && (p.ap < AP_MAX || (close && p.ap < .105))) {
+      if (p && (p.ap < AP_MAX || (close && p.ap < .08))) {
         /* subharmonic check: a real low note has odd partials; when only the
            even ones are there (decaying tail over mains hum) YIN read an
            octave low */
         if (p.f < 200) {
-          const w = this.win, k = q => tone(x, 0, w, q * p.f / this.sr).m;
+          const w = win, k = q => tone(x, 0, w, q * p.f / this.sr).m;
           if ((p.f > 62 || this.minPitch < FMIN ? k(1) : 0) + k(3) + k(5) < 0.1 * (k(2) + k(4))) p.f *= 2;
         }
-        const D = 1024, y = this.refineBuffer, s2 = this.midPos - N - D;
+        const D = p.f < 60 ? Math.min(2048, Math.round(this.sr/p.f)) : this.hop, y = this.refineBuffer, s2 = this.midPos - N - D;
         for (let i = 0; i < N + D; i++) y[i] = this.mid[(s2 + i) & 8191];
         // Reject isolated mains hum, including notes near the low Drop C limit.
         if (Math.min(Math.abs(p.f-50), Math.abs(p.f-60)) < .65 &&
-            tone(x,0,this.win,2*p.f/this.sr).m < .08*tone(x,0,this.win,p.f/this.sr).m) return events;
-        const f = refine(y, this.sr, p.f, this.win, D);
+            tone(x,0,win,2*p.f/this.sr).m < .08*tone(x,0,win,p.f/this.sr).m) return events;
+        let f = refine(y, this.sr, p.f, win, D);
+        // Low fundamentals are easily pulled by a room or body resonance.
+        // Require independent upper partials to agree before blending.
+        if (f && f < 160 && p.ap > .005) {
+          const estimates=[];
+          for (let h=2;h<=4;h++) {
+            if (tone(x,0,win,h*f/this.sr).m < .045*rms*N) continue;
+            const candidate=refine(y,this.sr,h*f,win,D);
+            if(candidate) estimates.push(candidate/h);
+          }
+          if(estimates.length>=2){
+            estimates.sort((a,b)=>a-b);
+            const center=estimates[1];
+            const near=estimates.filter(q=>Math.abs(cents(q,center))<9);
+            if(near.length>=2)f=(f+near.reduce((v,q)=>v+q,0)*2)/(1+near.length*2);
+          }
+        }
         this.lastClean = t;
-        events.push({ type: 'pitch', f: f || p.f, ap: p.ap, t });
+        events.push({ type: 'pitch', f: f || p.f, ap: p.ap, phase: !!f, t });
         return events;
       }
       // A new pluck may sit on top of a long decaying note. Only use
       // growing, phase-coherent partials, never the old note's energy.
-      const fresh = t-this.lastStrum > .30 && t - this.onset >= .10 && this.probe.read(this.lo, this.loPos, this.targets, rms, gate, t-this.lastClean < 1.1);
+      let fresh = t-this.lastStrum > .30 && t - this.onset >= .085 && this.probe.read(this.lo, this.loPos, this.targets, rms, gate, t-this.lastClean < 1.1);
+      if (!fresh && t-this.lastClean<1.1 && t-this.lastStrum>.30 && t-this.onset>=.065) {
+        fresh=this.shortProbe.read(this.lo,this.loPos,this.targets,rms,gate,true);
+      }
       if (fresh) {
         this.lastMixed = t;
         events.push({ type: 'pitch', f: fresh, ap: .04, mixed: true, t });
         return events;
       }
-      if (this.hops % 5 || this.targets.length < 3 || t - this.lastMixed < .37) return events;
+      const age=t-this.onset;
+      if(age>=.115 && age<.30 && t-this.lastStrum>.30 && this.targets.length){
+        const len=Math.round(this.loSr*Math.min(.175,age));
+        const f=recover(this.bank.read(this.lo,this.loPos,len,1800), this.targets);
+        if(f) {
+          events.push({type:'pitch',f,ap:.08,mixed:true,t});
+          return events;
+        }
+      }
+      if (this.hops % 4 || this.targets.length < 3 || t - this.lastMixed < .37) return events;
       const L = this.lo.length;
       const avail = Math.min(L, Math.floor((t - this.onset - 0.06) * this.loSr));
       if (avail < STRUM_MIN * this.loSr) return events;
@@ -367,5 +496,5 @@
     }
   }
 
-  root.TunerDSP = { cents, yin, refine, fft, analyzeStrum, Analyser, AP_MAX };
+  root.TunerDSP = { PeakBank, cents, yin, refine, fft, analyzeStrum, Analyser, AP_MAX };
 })(typeof self !== 'undefined' ? self : globalThis);
