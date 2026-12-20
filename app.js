@@ -12,7 +12,7 @@ const TUNINGS = [
   { id: 'openg', name: 'Open G', notes: [38, 43, 50, 55, 59, 62] },
   { id: 'dadgad', name: 'DADGAD', notes: [38, 45, 50, 55, 57, 62] },
 ];
-const APP_VERSION = 9;  /* keep in step with VERSION in sw.js */
+const APP_VERSION = 10;  /* keep in step with VERSION in sw.js */
 const IN_TUNE = Tuning.IN_TUNE;      // cents: one threshold everywhere
 const NEAR = 15;        // cents: amber beyond IN_TUNE, red beyond this
 const HOLD = 240;       // ms without readings before the display dims
@@ -98,7 +98,7 @@ async function ensureGraph(c) {
   scope.connect(sink);
   if (c.audioWorklet && window.AudioWorkletNode) {
     try {
-      await c.audioWorklet.addModule('capture-worklet.js');
+      await c.audioWorklet.addModule('capture-worklet.js?v=' + APP_VERSION);
       tap = new AudioWorkletNode(c, 'capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
       tap.port.onmessage = e => worker.postMessage({ type: 'audio', samples: e.data }, [e.data.buffer]);
     } catch { tap = null; }
@@ -283,6 +283,14 @@ function handle(e) {
   }
   if (!state.on || now < muteUntil || document.hidden) return;
   if (e.type === 'notes') listenFrame(e,now);
+  else if (e.type === 'candidate') {
+    // A masked fundamental can identify a string without measuring cents.
+    // Never replace a live meter, a manual selection or an ambiguous unison.
+    if (!included(e.i) || (state.locked!==null && state.locked!==e.i) ||
+        (view.mode && now-view.at<HOLD)) return;
+    readings[e.i]=null;
+    Object.assign(view, {mode:'preview', string:e.i, suggested:true, at:now, progress:0});
+  }
   else if (e.type === 'pitch') onPitch(e, now);
   else if (e.type === 'strum' && state.locked === null) onStrum(e.res, now);
 }
@@ -309,7 +317,7 @@ function onPitch(e, now) {
   if(precise && !mixed)lastHeard=nearest(e.f);
   polyHist = [];
   if (!precise && view.mode === 'pitch' && view.string === i && now-view.at < 85) return;
-  Object.assign(view, {mode:precise ? 'pitch' : 'preview', string:i, cents:c, at:now, progress, mixed});
+  Object.assign(view, {mode:precise ? 'pitch' : 'preview', suggested:false, string:i, cents:c, at:now, progress, mixed});
   if (!precise) { readings[i] = null; return; }
   readings[i] = { c, approx:mixed, at:now };
   if (!mixed && Math.abs(c) > IN_TUNE+4) state.done[i] = false;
@@ -499,7 +507,8 @@ function frame(now) {
     icon='';
   } else if (mode === 'preview') {
     note = noteHTML(notes[view.string]);
-    hint = live ? 'دارم گوش می‌دم…' : 'سیم رو دوباره بزن';
+    hint = view.suggested ? 'سیم احتمالی · دوباره بزن' : live ? 'دارم گوش می‌دم…' : 'سیم رو دوباره بزن';
+    icon = '';
   } else if (mode === 'ambiguous') {
     hint = 'سیم مورد نظر رو انتخاب کن';
   } else if (mode === 'pitch') {

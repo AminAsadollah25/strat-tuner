@@ -1,5 +1,5 @@
 /* Each version is installed atomically. Keep caches from other sites on this origin. */
-const VERSION = 'tuner-v9';
+const VERSION = 'tuner-v10';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'instruments.js', 'tracking.js', 'listening.js', 'studio.js',
   'bg.js', 'headstock.js', 'head3d.js', 'dsp.js', 'worker.js', 'capture-worklet.js',
   'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon.svg', 'icons/icon-192.png',

@@ -133,6 +133,11 @@ function logMeasurement(e) {
   const entry={session, ms:Math.round(e.t*1000), type:e.attack?'attack':e.type, mode:state.tool,
     rate:ctx.sampleRate,a4:state.a4,locked:state.locked};
   if(e.attack)entry.targets=state.tool==='practice'?practiceNotes:state.tool==='tune'?state.tuning.notes:[];
+  if(e.type==='candidate'){
+    entry.string=state.done.length-e.i;
+    entry.target=state.tuning.notes[e.i];
+    entry.displayed=view.mode==='preview' && view.suggested && view.string===e.i;
+  }
   if(e.type==='pitch'){
     entry.hz=+e.f.toFixed(3);
     entry.mixed=!!e.mixed;
