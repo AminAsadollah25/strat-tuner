@@ -1,65 +1,52 @@
-# تیونر — Guitar tuner (PWA)
+# تیونر گیتار · نسخهٔ ۸
 
-A microphone guitar tuner for the browser: phone, iPad and Mac. Pluck one
-string for a precise reading, or strum all six to see every string at once.
-Installable to the home screen and works offline.
+[اجرای تیونر](https://aminasadollah25.github.io/strat-tuner/)
 
-## Run locally
+میکروفون را روشن کنید و یک سیم باز را بزنید. نام نت پیش از عدد ظاهر می‌شود. عدد منفی یعنی صدا بم‌تر از هدف است. عدد مثبت یعنی صدا زیرتر است. در صورت تردید، سیم را از روی تصویر انتخاب کنید. جهت چرخش گوشی کوک به نحوهٔ سیم‌پیچی ساز بستگی دارد.
 
-Any static file server works. The microphone needs `https://` or `localhost`.
+- حلقهٔ سبز با خوانش پایدار در محدودهٔ ۳ سنت طی حدود ۳۶۰ میلی‌ثانیه کامل می‌شود. سکوت یا تغییر سیم زمان‌سنج را از نو شروع می‌کند.
+- در حالت خودکار چند سیم را با هم بزنید. عدد تخمینی با ≈ مشخص می‌شود و در شمارش سیم‌های کوک وارد نمی‌شود. برای اطمینان، سیم‌های نامطمئن را جداگانه بزنید.
+- در تنظیمات می‌توانید هفت کوک آماده، فرکانس مرجع A4، صدای تأیید و نوع سرِ دستهٔ شش‌سیم را تغییر دهید. با لمس دوبارهٔ بلندگو پخش مرجع متوقف می‌شود.
+- «ساز و کوک دلخواه» یک نسخه از چیدمان فعلی می‌سازد. از ۱ تا ۱۲ سیم در بازهٔ E1 تا B5 قابل انتخاب است. برای جابه‌جایی، سیم را بکشید یا از فلش‌ها استفاده کنید. سیم اول در سمت راست است. کوک‌های ذخیره‌شده فقط در مرورگر همان دستگاه باقی می‌مانند.
+- در کوک‌های دارای نت هم‌فرکانس، سیم موردنظر را دستی انتخاب کنید. تشخیص استرام به حداقل سه سیم با مؤلفه‌های فرکانسی قابل تفکیک نیاز دارد. برای سازهایی با تعداد سیم کمتر، هر سیم را جدا بزنید.
 
-```bash
-python3 -m http.server 8000
+## اجرا و آزمایش
+
+برای میکروفون از HTTPS یا localhost استفاده کنید. پردازش صدا محلی است. برای استفادهٔ آفلاین یک بار صفحه را با اینترنت باز کنید تا فایل‌ها ذخیره شوند.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open http://localhost:8000.
+[اجرای محلی](http://localhost:8000)
 
-## How it works
+```sh
+npm test
+```
 
-| File | Role |
+آزمون‌ها از سیگنال مصنوعی استفاده می‌کنند. علاوه بر خطای سنت، زمان نخستین خوانش، سکوت، وزوز، اشتباه اکتاو، استرام ناقص، کوک نامرتب، صدای سیم قبلی و تأیید پیوسته را می‌سنجند. نتایج به کیفیت ساز، میکروفون و پردازش مرورگر وابسته‌اند. برای بررسی عملی، هر شش سیم را با ترتیب تصادفی، ضربهٔ ضعیف و قوی، با و بدون خفه کردن سیم قبلی و سپس به صورت استرام امتحان کنید.
+
+## ساختار
+
+| فایل | وظیفه |
 | --- | --- |
-| `capture-worklet.js` | Audio-thread tap: batches microphone samples. |
-| `worker.js` + `dsp.js` | Analysis off the main thread: low-pass, YIN pitch with an aperiodicity check and an octave (subharmonic) check, then a phase-vocoder refinement that reads the fundamental partial to a fraction of a cent, onset/attack handling, a noise-floor gate, and a one-spectrum analysis that reads all six strings of a strum. |
-| `app.js` | Audio graph, UI state, dial, strobe, live string, headstock, guided mode, settings, reference tones, wake lock and iOS audio-session handling. |
-| `head3d.js` (built from `src/head3d.js`) | The headstock as a real 3D model with [three.js](https://threejs.org) (MIT): bevelled lacquered maple, rosewood fretboard, bone nut, chrome tuners lit by a built-in photo studio, strings wound round their posts, shadows. Shows the plucked string vibrating and an arrow round the post that says which way to turn. Falls back to the SVG drawing without WebGL. |
-| `headstock.js` | The headstock drawing: generated maple and rosewood textures, chrome tuners, wound strings, nut and string tree. Two generic shapes: six in line (Strat/Tele style) and three a side (most set-neck electrics and acoustics), chosen in settings. |
-| `bg.js` | Living WebGL background that follows the tuner state (CSS gradient fallback). |
-| `sw.js` | Offline cache, network-first so updates arrive. **Bump `VERSION` on every release.** |
+| capture-worklet.js و worker.js | انتقال بلوک‌های صوتی و تحلیل خارج از رشتهٔ رابط |
+| dsp.js | فیلتر، تخمین دوره با YIN، اصلاح فاز، مقایسهٔ انرژی هارمونیک‌ها و تحلیل طیف استرام |
+| tracking.js | انتخاب سیم، سنجش پایداری، تأیید بر اساس زمان صوت و حذف خوانش‌های قدیمی استرام |
+| app.js | چرخهٔ میکروفون، راهنما، صدای مرجع، نمایش و تنظیمات |
+| instruments.js | ساخت و ویرایش ساز، جابه‌جایی سیم و چیدمان غیر شش‌سیم |
+| headstock.js و src/head3d.js | نمای ساده و مدل سه‌بعدی با three.js |
+| sw.js | ذخیرهٔ نسخهٔ کامل برنامه برای استفادهٔ آفلاین |
 
-## Screen
+پس از تغییر مدل سه‌بعدی، فایل خروجی head3d.js را نیز با این دستورها بسازید و همراه منبع ثبت کنید.
 
-- **Dial:** note and cents; a green ring fills while the string stays in tune and closes after 0.8 s ("tuned", with a short chime).
-- **Live string:** the microphone signal drawn as a vibrating string.
-- **Strobe:** drifts right when sharp, left when flat, stands still in tune.
-- **Headstock:** six tuning keys, in line or three a side; colour shows each string's state, a check marks tuned strings. Tap a key to lock onto that string.
-- **Guided mode:** walks from string 6 to string 1 and moves on by itself once each is tuned.
-
-Readings are "in tune" within ±3 cents everywhere. In a strum, B and high E
-share partials with the lower strings, so their readings are marked
-approximate (dashed). Pluck those strings on their own for a precise reading.
-
-## Keyboard (Mac)
-
-`Space` mic on/off · `1`–`6` lock a string (1 = high E) · `0` or `A` automatic · `G` guided mode · `T` reference tone
-
-## Building the 3D model
-
-The site needs no build step. Only `head3d.js` is bundled, from `src/head3d.js`:
-
-```bash
-npm install
+```sh
+npm ci
 npm run build
 ```
 
-## Tests
+در انتشار بعدی شمارهٔ نسخه در app.js و sw.js و پارامتر نسخهٔ فایل‌ها در index.html را هماهنگ کنید.
 
-```bash
-node tests/dsp.test.js
-```
+میان‌برها در صفحه‌کلید شامل Space برای میکروفون، ۱ تا ۹ برای انتخاب سیم، ۰ یا A برای حالت خودکار، G برای راهنما و T برای پخش یا توقف مرجع هستند.
 
-The tests measure accuracy on synthetic plucked strings: single strings at
-several noise levels, strums with known detuning, false strum detection,
-and a phone-mic case (weak fundamental over 50 Hz mains hum). Worst error
-on single strings is under 1 cent.
-
-Font: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (SIL OFL, see `fonts/OFL.txt`).
+[فونت وزیرمتن](https://github.com/rastikerdar/vazirmatn) تحت مجوز OFL و [three.js](https://github.com/mrdoob/three.js) تحت مجوز MIT استفاده شده‌اند.

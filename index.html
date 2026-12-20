@@ -15,7 +15,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -65,7 +65,7 @@
   <nav class="dock">
     <button class="round" id="settings" aria-label="تنظیمات"><svg class="ico"><use href="#i-sliders"/></svg></button>
     <button class="mic" id="mic" aria-label="روشن کردن میکروفون" aria-pressed="false"><span class="mic-ring"></span><svg class="ico"><use href="#i-mic"/></svg></button>
-    <button class="round" id="tone" aria-label="صدای مرجع"><svg class="ico"><use href="#i-tone"/></svg></button>
+    <button class="round" aria-pressed="false" id="tone" aria-label="صدای مرجع"><svg class="ico"><use href="#i-tone"/></svg></button>
   </nav>
 </div>
 
@@ -74,6 +74,11 @@
     <div class="sheet-head">
       <h2>کوک</h2>
       <button class="round small" value="close" aria-label="بستن"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="builder-actions">
+      <button type="button" class="action" id="create">＋ ساز و کوک دلخواه</button>
+      <button type="button" class="action quiet" id="edit" hidden>ویرایش</button>
+      <button type="button" class="action quiet" id="learn">آموزش</button>
     </div>
     <div class="tunings" id="tunings" role="radiogroup"></div>
     <div class="row">
@@ -84,7 +89,7 @@
         <button type="button" class="round small" id="a4up" aria-label="بیشتر">+</button>
       </div>
     </div>
-    <div class="row">
+    <div class="row" id="headRow">
       <span class="row-label">سرِ دسته</span>
       <div class="seg" id="headType" role="radiogroup">
         <button type="button" role="radio" data-type="six" aria-checked="true"><svg class="ico"><use href="#i-head6"/></svg>یک‌طرفه</button>
@@ -99,15 +104,67 @@
       <span class="row-label">ورودی</span>
       <select id="device"></select>
     </label>
+    <p class="about" id="inputInfo" hidden></p>
     <p class="about" id="about" dir="rtl"></p>
   </form>
 </dialog>
 
+<dialog id="builder" aria-labelledby="builderTitle">
+  <form class="sheet" id="instrumentForm">
+    <div class="sheet-head"><h2 id="builderTitle">ساز و کوک دلخواه</h2>
+      <button class="round small" id="cancelBuild" type="button" aria-label="بازگشت"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <label class="field">نام ساز یا کوک
+      <input id="instrumentName" required maxlength="28" autocomplete="off" placeholder="مثلاً گیتار من">
+    </label>
+    <div class="row">
+      <span>تعداد سیم</span>
+      <div class="stepper" dir="ltr">
+        <button id="removeString" type="button" class="round small" aria-label="کم کردن سیم">−</button>
+        <output id="count"></output>
+        <button id="addString" type="button" class="round small" aria-label="افزودن سیم">+</button>
+      </div>
+    </div>
+    <div class="strings" id="draftStrings" dir="ltr" aria-label="چیدمان سیم‌ها"></div>
+    <div class="caption">سیم رو انتخاب کن یا برای جابه‌جایی بکش.</div>
+    <div class="pitch-controls">
+      <div class="row"><strong id="selectedString"></strong><output dir="ltr" id="pitchInfo"></output></div>
+      <div id="palette" dir="ltr"></div>
+      <div class="row"><span>نیم‌پرده</span>
+        <div class="stepper" dir="ltr"><button type="button" class="round small" data-step="-1">−</button><button type="button" class="round small" data-step="1">+</button></div>
+        <span>اکتاو</span>
+        <div class="stepper" dir="ltr"><button type="button" class="round small" data-step="-12">−</button><button type="button" class="round small" data-step="12">+</button></div>
+      </div>
+      <div class="row"><span>جابه‌جایی</span><div class="stepper" dir="ltr"><button type="button" class="round small" id="left" aria-label="به چپ">←</button><button type="button" class="round small" id="right" aria-label="به راست">→</button></div></div>
+    </div>
+    <p id="buildError" role="alert" hidden></p>
+    <div class="builder-actions"><button type="submit" class="action primary">ذخیره و استفاده</button>
+    <button id="deleteInstrument" type="button" class="action quiet" hidden>حذف</button></div>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="helpTitle">
+  <form method="dialog" class="sheet">
+    <div class="sheet-head"><h2 id="helpTitle">چطور کوک کنم؟</h2>
+      <button class="round small" aria-label="بازگشت"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <ol>
+      <li>کوک سازت رو از بالای صفحه انتخاب کن و میکروفون رو روشن کن.</li>
+      <li>یک سیم رو بزن و بقیه رو با دست آروم کن. برای قفل روی یک سیم، اسمش رو لمس کن. با لمس دوباره به حالت خودکار برمی‌گردی.</li>
+      <li>عدد منفی یعنی صدا بمه. کم‌کم سیم رو سفت کن. برای عدد مثبت شل کن. جهت پیچ ممکنه روی ساز تو فرق کنه.</li>
+      <li>وقتی حلقهٔ سبز کامل شد، سیم کوکه. در حالت راهنما، سیم بعدی خودکار انتخاب می‌شه.</li>
+      <li>برای بررسی هم‌زمان، در حالت خودکار سیم‌های باز رو با یک حرکت بزن. علامت ≈ یعنی عدد تقریبیه. اون سیم رو تکی امتحان کن.</li>
+    </ol>
+    <button class="action primary">فهمیدم</button>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="alert" hidden></div>
 
-<script src="bg.js"></script>
-<script src="headstock.js"></script>
-<script src="head3d.js"></script>
-<script src="app.js"></script>
+<script src="bg.js?v=8"></script>
+<script src="headstock.js?v=8"></script>
+<script src="head3d.js?v=8"></script>
+<script src="tracking.js?v=8"></script>
+<script src="instruments.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

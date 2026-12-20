@@ -14,7 +14,7 @@ function run(y, targets = STD.map(m => freq(m))) {
   for (let i = 0; i + 128 <= y.length; i += 128) for (const e of a.push(y.subarray(i, i + 128))) ev.push(e);
   return ev;
 }
-/* the app shows the median of the last up-to-5 pitch frames (reset on jumps) */
+/* legacy five-frame estimator for baseline comparison; tracking.test.js tests actual UI decisions */
 function displayed(ev, ref) {
   const out = []; let hist = [];
   for (const e of ev) if (e.type === 'pitch') {
@@ -36,6 +36,7 @@ for (const nl of [0.001, 0.003, 0.006]) {
     const f = freq(m) * Math.pow(2, det / 1200);
     const y = noise(cat(silence(0.4), pluck(f, SR, 4)), nl);
     const ev = run(y), d = displayed(ev, f);
+    check(d.length > 0, 'no reading for MIDI '+m+' at offset '+det);
     frames += d.length;
     strums += ev.filter(e => e.type === 'strum').length;
     for (const v of d) worst = Math.max(worst, Math.abs(v));
@@ -71,7 +72,9 @@ console.log('Phone mic: weak fundamental, 50 Hz mains hum');
     reseed(m + 900);
     const f = freq(m), y = noise(cat(silence(0.4), pluck(f, SR, 4, { B: 0.0001, fund })), 0.003);
     for (let i = 0; i < y.length; i++) y[i] += 0.004 * Math.sin(2 * Math.PI * 50 * i / SR);
-    for (const v of displayed(run(y), f * Math.sqrt(1.0001))) {
+    const values = displayed(run(y), f * Math.sqrt(1.0001));
+    check(values.length > 0, 'no reading for weak fundamental '+m);
+    for (const v of values) {
       if (Math.abs(v) > 600) octave++; else worst = Math.max(worst, Math.abs(v));
     }
   }

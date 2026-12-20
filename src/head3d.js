@@ -397,7 +397,8 @@ function create(svg, type, onLost) {
 
   /* tapping a button in the model taps its key */
   let dirty = true, last = 0, lost = false;
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; if (onLost) onLost(); });
+  const onContextLost = e => { e.preventDefault(); lost = true; if (onLost) onLost(); };
+  canvas.addEventListener('webglcontextlost', onContextLost);
 
   function frame(info, now) {
     if (lost) return;
@@ -466,13 +467,14 @@ function create(svg, type, onLost) {
   function bind(k, s) { keys = k; stringEls = s; shift.length = 0; dirty = true; fit(); }
 
   function dispose() {
+    canvas.removeEventListener('webglcontextlost', onContextLost);
     ro.disconnect();
     removeEventListener('pointermove', onMove);
     scene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } });
     disposables.forEach(x => x.dispose && x.dispose());
     if (scene.environment) scene.environment.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
+    if (!lost) renderer.forceContextLoss();
     canvas.remove();
     host.classList.remove('has3d');
     keys.forEach(k => k.removeAttribute('transform'));

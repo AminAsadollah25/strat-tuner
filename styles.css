@@ -374,3 +374,66 @@ select {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Instrument editor */
+#tuningName { max-width: min(29vw,220px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tuning span { overflow-wrap: anywhere; min-width: 0; }
+.tuning .notes { max-width: 56%; text-align: left; }
+.builder-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.action { flex: 1 1 auto; background: rgba(242,166,59,.11); color: var(--amber); border: 1px solid rgba(242,166,59,.32); padding: 10px 12px; border-radius: 13px; font-size: 14px; font-weight: 600; }
+.action.primary { color: #20150a; background: var(--amber); }
+.action.quiet { color: var(--dim); background: transparent; border-color: var(--line); }
+#deleteInstrument,#buildError { color: var(--off); }
+#builder { max-height: 92vh; max-height: 92dvh; }
+.field { display: grid; gap: 5px; font-size: 14px; }
+.field input { min-width: 0; border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 16px; background: #100d0b; border: 1px solid var(--line); color: var(--fg); }
+.strings, #palette { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+.strings button,#palette button { border-radius: 10px; padding: 7px 0; font-size: 16px; font-weight: 600; border: 1px solid var(--line); background: #241c16; }
+.strings button { touch-action: none; cursor: grab; }
+.strings small { display: block; font-size: 11px; color: var(--dim); }
+.strings button[aria-pressed=true], #palette button[aria-pressed=true], #tone[aria-pressed=true] { border-color: var(--amber); color: var(--amber); background: #3a2917; }
+.strings .dragging { position: relative; z-index: 3; pointer-events: none; background: #4b371f; box-shadow: 0 8px 20px #0008; }
+.strings .drop { border-style: dashed; border-color: var(--ok); }
+#builder button:disabled { opacity: .3; cursor: default; }
+.caption { color: var(--dim); font-size: 13px; text-align: center; }
+.pitch-controls { display: grid; gap: 8px; padding-top: 6px; border-block: 1px solid var(--line); }
+#pitchInfo { color: var(--amber); font-weight: 600; }
+#builder .stepper { gap: 5px; }
+#builder .round.small { width: 38px; height: 38px; }
+#help ol { margin: 0; padding-inline-start: 22px; line-height: 1.9; }
+#help li { margin-bottom: 12px; }
+#help li::marker { color: var(--amber); }
+#headstock[data-type="bank"] { max-height: min(30svh,240px); width: min(100%,480px); }
+#headstock[data-type="bank"] .hs-string { stroke: #b7a187; }
+#headstock[data-type="bank"] .hs-string.sel { stroke: var(--amber); }
+#headstock[data-type="bank"] .hs-string.good { stroke: var(--ok); }
+.key.approx .key-chip { stroke: var(--dim); }
+.key:focus-visible .key-chip { stroke: var(--fg); stroke-width: 2; }
+.hint { text-align: center; }
+.app[data-mode="strum"] .note { font-size: 32cqw; }
+@media (max-width:380px) {
+  .chip { padding-inline: 9px; font-size: 13px; }
+  .top-actions { gap: 5px; }
+  .hint { font-size: 14px; padding-inline: 6px; }
+  .sheet { padding: 12px; gap: 9px; }
+  #builder .round.small { width: 34px; height: 34px; }
+  .row { font-size: 13px; gap: 6px; }
+  .seg button { padding: 6px; }
+}
+@media (max-height:740px) and (orientation:portrait) {
+  .app { gap: 6px; }
+  .hero { --fixed: 110px; gap: 5px; }
+  .wave { height: 30px; }
+  .strobe { height: 26px; }
+  .hint { min-height: 30px; }
+  #headstock[data-type="twin"] { height: min(31svh,215px); }
+  #headstock[data-type="six"] { max-height: 27svh; }
+  .dock { padding-block: 0; }
+}
+@media (max-height:600px) and (orientation:portrait) {
+  .app { padding-block: 8px; }
+  .mic { width: 62px; height: 62px; }
+  .dial { min-width: 0; width: clamp(80px,min(84cqw,100cqh - 106px),300px); }
+}
+
+.app[data-mode="strum"] .cents { direction: rtl; font-size: clamp(11px,6cqw,18px); }

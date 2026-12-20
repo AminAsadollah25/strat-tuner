@@ -4,7 +4,7 @@
   "description": "Guitar tuner PWA. The site itself needs no build; only head3d.js is bundled from src/.",
   "scripts": {
     "build": "esbuild src/head3d.js --bundle --minify --format=iife --target=es2019,safari15 --legal-comments=eof --outfile=head3d.js",
-    "test": "node tests/dsp.test.js"
+    "test": "node tests/dsp.test.js && node tests/tracking.test.js"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
